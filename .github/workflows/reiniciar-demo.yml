@@ -56,3 +56,35 @@ jobs:
           estado=$(curl -s -o /dev/null -w '%{http_code}' https://sifel-demo.netlify.app/entrar)
           echo "sifel-demo.netlify.app/entrar respondió $estado"
           [ "$estado" = "200" ]
+
+      # Lo mismo que hace el botón "Entrar como demo": la URL y la clave salen del JS
+      # publicado, así también se nota si Netlify quedó compilado contra otro proyecto.
+      # Si el seed no llegó a aplicarse, la usuaria no existe y este paso falla.
+      - name: Comprobar que la cuenta demo entra
+        env:
+          # Públicas a propósito: están en supabase/seed.sql y solo existen en la demo.
+          CORREO_DEMO: demo@ejemplo.test
+          CONTRASENA_DEMO: demo-sifel
+        run: |
+          sitio=https://sifel-demo.netlify.app
+          js=$(curl -fsS "$sitio/" | grep -oE '/assets/[^"]+\.js' | sort -u | while read -r archivo; do curl -fsS "$sitio$archivo"; done)
+          url=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' <<<"$js" | sort -u)
+          clave=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' <<<"$js" | sort -u)
+
+          if [ "$url" != "https://$PROYECTO_DEMO.supabase.co" ]; then
+            echo "::error::El sitio publicado apunta a '${url:-ninguna URL}', no a la demo. Revisa las variables VITE_* en Netlify y vuelve a desplegar."
+            exit 1
+          fi
+          if [ -z "$clave" ] || [ "$(wc -l <<<"$clave")" != "1" ]; then
+            echo "::error::No se encontró una única clave pública en el JS publicado."
+            exit 1
+          fi
+
+          estado=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/auth/v1/token?grant_type=password" \
+            -H "apikey: $clave" -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$CORREO_DEMO\",\"password\":\"$CONTRASENA_DEMO\"}")
+          echo "El login de la cuenta demo respondió $estado"
+          if [ "$estado" != "200" ]; then
+            echo "::error::La cuenta demo no puede entrar. Probablemente el seed no se aplicó: revisa el paso Reiniciar."
+            exit 1
+          fi
