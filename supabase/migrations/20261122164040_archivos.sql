@@ -5,9 +5,16 @@
 alter table public.organizaciones
   add column permite_archivos boolean not null default true;
 
+-- `db reset --remote` (el reinicio diario de la demo) borra las tablas y las
+-- políticas, pero no las filas de storage: el bucket ya existe la segunda vez.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('archivos', 'archivos', false, 10485760,
-        array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+        array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+on conflict (id) do update set
+  name = excluded.name,
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 
 -- Para ligar un archivo a una Rx o a un pago de la misma organización.
 alter table public.odontograma_rx
