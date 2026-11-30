@@ -24,7 +24,7 @@ insert into public.pacientes (id, organization_id, nombre) values
   ('d0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000002', 'Paciente demo');
 insert into public.odontograma_rx (id, organization_id, paciente_id, pieza, fecha) values
   ('e0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001',
-   'd0000000-0000-4000-8000-000000000002', 36, current_date);
+   'd0000000-0000-4000-8000-000000000002', 36, (now() at time zone 'America/La_Paz')::date);
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "f0000000-0000-4000-8000-000000000001", "role": "authenticated"}', true);
@@ -47,14 +47,14 @@ select throws_ok(
   $$insert into public.archivos (organization_id, paciente_id, tipo, ruta, mime, bytes, fecha)
     values ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'foto',
             'a0000000-0000-4000-8000-000000000001/d0000000-0000-4000-8000-000000000002/x.jpg',
-            'image/jpeg', 1000, current_date)$$,
+            'image/jpeg', 1000, (now() at time zone 'America/La_Paz')::date)$$,
   '23514', null, 'la ruta es la carpeta de su paciente'
 );
 select throws_ok(
   $$insert into public.archivos (organization_id, paciente_id, tipo, ruta, mime, bytes, fecha)
     values ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'comprobante',
             'a0000000-0000-4000-8000-000000000001/d0000000-0000-4000-8000-000000000001/y.jpg',
-            'image/jpeg', 1000, current_date)$$,
+            'image/jpeg', 1000, (now() at time zone 'America/La_Paz')::date)$$,
   '23514', null, 'un comprobante va ligado a un pago'
 );
 select throws_ok(
@@ -62,7 +62,7 @@ select throws_ok(
     values ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'radiografia',
             'e0000000-0000-4000-8000-000000000001',
             'a0000000-0000-4000-8000-000000000001/d0000000-0000-4000-8000-000000000001/z.jpg',
-            'image/jpeg', 1000, current_date)$$,
+            'image/jpeg', 1000, (now() at time zone 'America/La_Paz')::date)$$,
   'AR002', null, 'la Rx tiene que ser del mismo paciente'
 );
 select throws_ok(
@@ -97,7 +97,7 @@ select throws_ok(
   $$insert into public.archivos (organization_id, paciente_id, tipo, ruta, mime, bytes, fecha)
     values ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000003', 'foto',
             'a0000000-0000-4000-8000-000000000002/d0000000-0000-4000-8000-000000000003/c.jpg',
-            'image/jpeg', 1000, current_date)$$,
+            'image/jpeg', 1000, (now() at time zone 'America/La_Paz')::date)$$,
   'AR001', null, 'la demo no registra archivos'
 );
 select throws_ok(
