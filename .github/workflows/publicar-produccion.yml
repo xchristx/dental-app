@@ -55,6 +55,22 @@ jobs:
         # Sin --include-seed.
         run: supabase db push --remote="$PROD_DB_URL" --yes
 
+      - name: Comprobar los permisos de la Data API
+        # sifel-prod no da permisos por defecto en public (0033): una tabla sin
+        # grant responde 403 a la web. Si falta alguno, la rama produccion no avanza.
+        run: |
+          faltan=$(psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -tA -c "
+            select string_agg(relname, ', ' order by relname)
+            from pg_class
+            where relnamespace = 'public'::regnamespace
+              and relkind in ('r', 'p')
+              and not has_table_privilege('authenticated', oid, 'select')")
+          if [ -n "$faltan" ]; then
+            echo "::error::authenticated no puede leer: $faltan. Falta el grant en la migración (decisión 0033)."
+            exit 1
+          fi
+          echo "authenticated puede leer todas las tablas de public."
+
   publicar:
     name: Mover la rama produccion
     needs: migrar

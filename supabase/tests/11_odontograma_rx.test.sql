@@ -47,7 +47,7 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.odontograma_rx (organization_id, paciente_id, pieza, fecha)
-    values ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 19, current_date)$$,
+    values ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 19, (now() at time zone 'America/La_Paz')::date)$$,
   '23514', null,
   'la pieza tiene que existir'
 );
