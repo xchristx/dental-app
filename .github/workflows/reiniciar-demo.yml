@@ -1,7 +1,8 @@
 name: Reiniciar la demo
 
 # La demo (sifel-demo.netlify.app, decisión 0030) se reinicia cada día con las migraciones y el
-# seed: datos inventados en la semana actual (decisión 0015). Así nunca queda
+# seed: datos inventados en la semana actual (decisión 0015), copiados también a
+# la semana siguiente (0034). Así nunca queda
 # vacía, se borra lo que cambien las visitas y el proyecto gratis de Supabase
 # no se pausa por inactividad.
 #
@@ -50,6 +51,11 @@ jobs:
 
       - name: Reiniciar
         run: supabase db reset --remote="$DEMO_DB_URL" --yes
+
+      # GitHub atrasa los workflows programados varias horas, y a veces se los
+      # salta: con la semana siguiente cargada, el lunes la agenda no queda vacía (0034).
+      - name: Copiar las citas a la semana siguiente
+        run: psql "$DEMO_DB_URL" -v ON_ERROR_STOP=1 -f supabase/demo/semana-siguiente.sql
 
       - name: Comprobar que la demo responde
         run: |
