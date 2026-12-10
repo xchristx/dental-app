@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, useTransition } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { useIr } from '@/lib/navegacion'
 import { CalendarPlusIcon, UserPlusIcon, WarningIcon, XIcon } from '@phosphor-icons/react'
 import {
@@ -14,6 +14,7 @@ import {
   instanteLocal,
   lugarSugerido,
   nombreConEspecialidad,
+  tipoPorNombre,
   tramosDelDia,
   type AvisoCita,
   type CitaOcupada,
@@ -31,6 +32,7 @@ import {
 } from '@/components/ui/sheet'
 import {
   agendarCita,
+  editarCita,
   ocupacionDelDia,
   pacientesParaAgendar,
   reagendarCita,
@@ -48,6 +50,11 @@ const MAX_HORAS_POR_LUGAR = 8
 const claseCampo =
   'border-input bg-card h-11 w-full rounded-sm border px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/40'
 
+/** Valor de «Otro…» en la lista de tipos: se escribe uno que no está (0035). */
+const OTRO_TIPO = '__otro'
+
+const ERROR_TIPO = 'Escribe el tipo de cita o elige uno de la lista.'
+
 type Modo = 'paciente' | 'bloqueo'
 
 interface Formulario {
@@ -58,7 +65,10 @@ interface Formulario {
   busqueda: string
   profesionalId: string
   lugarId: string
+  /** Un tipo de la lista, OTRO_TIPO o vacío (sin tipo). */
   tipoCitaId: string
+  /** Lo que escribe en «Otro…» y el id con que se crea (fijo, para reintentar sin duplicar). */
+  tipoNuevo: { id: string; nombre: string }
   fecha: Fecha
   hora: string
   /** Si eligió la hora o el lugar; si no, se propone el primer horario libre. */
@@ -81,26 +91,45 @@ export interface DatosReagendar {
   quedaComo: 'cancelada' | 'no_asistio'
 }
 
+/** La cita que se corrige (0036): el formulario empieza con sus datos y su hora. */
+export interface DatosEditar {
+  citaId: string
+  /** null en un bloqueo. */
+  paciente: string | null
+  profesionalId: string
+  lugarId: string
+  tipoCitaId: string | null
+  duracionMin: number
+  nota: string | null
+  inicio: Date
+}
+
 function formularioInicial(
   opciones: OpcionesAgendar,
   fecha: Fecha,
   reagendar?: DatosReagendar,
+  editar?: DatosEditar,
 ): Formulario {
-  if (reagendar) {
+  const tipoNuevo = { id: crypto.randomUUID(), nombre: '' }
+  const desde = reagendar ?? editar
+  if (desde) {
     return {
-      id: crypto.randomUUID(),
-      modo: 'paciente',
+      // Al editar, la cita es la misma.
+      id: editar ? editar.citaId : crypto.randomUUID(),
+      modo: editar && editar.paciente === null ? 'bloqueo' : 'paciente',
       pacienteId: null,
       pacienteNuevo: null,
       busqueda: '',
-      profesionalId: reagendar.profesionalId,
-      lugarId: reagendar.lugarId,
-      tipoCitaId: reagendar.tipoCitaId ?? '',
+      profesionalId: desde.profesionalId,
+      lugarId: desde.lugarId,
+      tipoCitaId: desde.tipoCitaId ?? '',
+      tipoNuevo,
       fecha,
-      hora: formatearHora(reagendar.inicio, ZONA),
-      horaTocada: false,
-      duracionMin: reagendar.duracionMin,
-      nota: reagendar.nota ?? '',
+      hora: formatearHora(desde.inicio, ZONA),
+      // Al editar se muestra la hora que tiene; al reagendar, el primer horario libre.
+      horaTocada: editar !== undefined,
+      duracionMin: desde.duracionMin,
+      nota: desde.nota ?? '',
     }
   }
   const tipo = opciones.tiposCita[0]
@@ -116,6 +145,7 @@ function formularioInicial(
     lugarId:
       lugarSugerido(opciones.horarios, profesionalId, fecha, ZONA) ?? opciones.lugares[0]?.id ?? '',
     tipoCitaId: tipo?.id ?? '',
+    tipoNuevo,
     fecha,
     hora: '10:00',
     horaTocada: false,
@@ -174,8 +204,9 @@ export function AgendarCita({ opciones, fecha }: { opciones: OpcionesAgendar; fe
 }
 
 /**
- * Formulario de una cita nueva, de un bloqueo o de una cita reagendada (0012).
- * Muestra los horarios libres del día y avisa de traslados (0004).
+ * Formulario de una cita nueva, de un bloqueo, de una cita reagendada (0012)
+ * o de una cita que se corrige (0036). Muestra los horarios libres del día y
+ * avisa de traslados (0004).
  */
 export function FormularioCita({
   opciones,
@@ -184,6 +215,7 @@ export function FormularioCita({
   onOpenChange,
   onGuardada,
   reagendar,
+  editar,
 }: {
   opciones: OpcionesAgendar
   /** Día con el que empieza el formulario. */
@@ -192,18 +224,24 @@ export function FormularioCita({
   onOpenChange: (abierto: boolean) => void
   onGuardada: (cita: { id: string; fecha: Fecha }) => void
   reagendar?: DatosReagendar
+  editar?: DatosEditar
 }) {
-  const [form, setForm] = useState(() => formularioInicial(opciones, fecha, reagendar))
+  const [form, setForm] = useState(() => formularioInicial(opciones, fecha, reagendar, editar))
   const [error, setError] = useState<string | null>(null)
+  // Si el error es del tipo escrito en «Otro…», se marca ese campo.
+  const [errorTipo, setErrorTipo] = useState(false)
   const [guardando, iniciarGuardado] = useTransition()
   const ids = useId()
+  const campoTipoNuevo = useRef<HTMLInputElement>(null)
+  // Al reagendar o editar, el paciente es el de la cita.
+  const conPacienteFijo = reagendar !== undefined || editar !== undefined
 
   // La lista de pacientes se pide al abrir el formulario: no viaja con cada
-  // semana de la agenda. Al reagendar no hace falta (el paciente es el mismo).
+  // semana de la agenda. Al reagendar o editar no hace falta.
   const [pacientes, setPacientes] = useState<PacienteParaAgendar[] | null>(null)
   const [sinPacientes, setSinPacientes] = useState(false)
   useEffect(() => {
-    if (!abierto || reagendar || pacientes) return
+    if (!abierto || conPacienteFijo || pacientes) return
     let vigente = true
     pacientesParaAgendar()
       .then((lista) => vigente && setPacientes(lista))
@@ -212,11 +250,12 @@ export function FormularioCita({
     return () => {
       vigente = false
     }
-  }, [abierto, reagendar, pacientes])
+  }, [abierto, conPacienteFijo, pacientes])
 
   // Al cambiar algo, el aviso anterior ya no aplica.
   const cambiar = (cambios: Partial<Formulario>) => {
     setError(null)
+    setErrorTipo(false)
     setForm((f) => ({ ...f, ...cambios }))
   }
 
@@ -255,11 +294,10 @@ export function FormularioCita({
     }
   }, [abierto, form.fecha])
 
-  // Al reagendar, el horario de la original queda libre: no cuenta.
+  // Al reagendar o editar, el horario de la cita misma queda libre: no cuenta.
+  const citaPropia = reagendar?.citaId ?? editar?.citaId
   const citasDelDia =
-    ocupacion?.fecha === form.fecha
-      ? ocupacion.citas.filter((c) => c.id !== reagendar?.citaId)
-      : null
+    ocupacion?.fecha === form.fecha ? ocupacion.citas.filter((c) => c.id !== citaPropia) : null
   const profesional = opciones.profesionales.find((p) => p.id === form.profesionalId)
   const margenTrasladoMin = profesional?.margenTrasladoMin ?? 30
   const nombreLugar = (id: string) =>
@@ -328,7 +366,9 @@ export function FormularioCita({
 
   function textoAviso(aviso: AvisoCita) {
     if (aviso.tipo === 'en_el_pasado') {
-      return 'Esa hora ya pasó. Puedes agendarla igual para anotar una cita que ya ocurrió.'
+      return editar
+        ? 'Esa hora ya pasó.'
+        : 'Esa hora ya pasó. Puedes agendarla igual para anotar una cita que ya ocurrió.'
     }
     if (aviso.tipo === 'fuera_de_horario') {
       return `Está fuera del horario de atención en ${nombreLugar(lugarFinal)} ese día.`
@@ -342,9 +382,55 @@ export function FormularioCita({
     return `${cuando} hay una cita en ${otro}: ${tiempo} (el margen es de ${margenTrasladoMin} min).`
   }
 
+  /**
+   * El tipo que se guarda. Si escribió en «Otro…» uno que ya existe
+   * («cirugia»), se usa ese; si no, se crea (0035). null si falta escribirlo.
+   */
+  function tipoParaGuardar(): {
+    tipoCitaId: string | null
+    tipoNuevo: { id: string; nombre: string } | null
+  } | null {
+    if (form.modo === 'bloqueo') return { tipoCitaId: null, tipoNuevo: null }
+    if (form.tipoCitaId !== OTRO_TIPO) {
+      return { tipoCitaId: form.tipoCitaId || null, tipoNuevo: null }
+    }
+    if (form.tipoNuevo.nombre.trim().length < 2) return null
+    const existente = tipoPorNombre(opciones.tiposCita, form.tipoNuevo.nombre)
+    return existente
+      ? { tipoCitaId: existente.id, tipoNuevo: null }
+      : { tipoCitaId: null, tipoNuevo: form.tipoNuevo }
+  }
+
   function guardar(evento: React.FormEvent) {
     evento.preventDefault()
     setError(null)
+    setErrorTipo(false)
+
+    const tipo = tipoParaGuardar()
+    if (!tipo) {
+      setError(ERROR_TIPO)
+      setErrorTipo(true)
+      campoTipoNuevo.current?.focus()
+      return
+    }
+    const datos = {
+      profesionalId: form.profesionalId,
+      lugarId: lugarFinal,
+      ...tipo,
+      fecha: form.fecha,
+      hora: horaFinal,
+      duracionMin: form.duracionMin,
+      nota: form.nota,
+    }
+
+    if (editar) {
+      iniciarGuardado(async () => {
+        const resultado = await editarCita({ id: editar.citaId, ...datos })
+        if (!resultado.ok) setError(resultado.error)
+        else onGuardada({ id: resultado.id, fecha: resultado.fecha })
+      })
+      return
+    }
 
     if (reagendar) {
       if (esHoraValida(horaFinal) && instanteLocal(form.fecha, horaFinal, ZONA) <= new Date()) {
@@ -355,13 +441,7 @@ export function FormularioCita({
         const resultado = await reagendarCita({
           citaOriginalId: reagendar.citaId,
           id: form.id,
-          profesionalId: form.profesionalId,
-          lugarId: lugarFinal,
-          tipoCitaId: form.tipoCitaId || null,
-          fecha: form.fecha,
-          hora: horaFinal,
-          duracionMin: form.duracionMin,
-          nota: form.nota,
+          ...datos,
         })
         if (!resultado.ok) setError(resultado.error)
         else onGuardada({ id: resultado.id, fecha: resultado.fecha })
@@ -383,17 +463,7 @@ export function FormularioCita({
     }
 
     iniciarGuardado(async () => {
-      const resultado = await agendarCita({
-        id: form.id,
-        paciente,
-        profesionalId: form.profesionalId,
-        lugarId: lugarFinal,
-        tipoCitaId: form.modo === 'bloqueo' ? null : form.tipoCitaId || null,
-        fecha: form.fecha,
-        hora: horaFinal,
-        duracionMin: form.duracionMin,
-        nota: form.nota,
-      })
+      const resultado = await agendarCita({ id: form.id, paciente, ...datos })
       if (!resultado.ok) {
         setError(resultado.error)
         return
@@ -402,16 +472,31 @@ export function FormularioCita({
     })
   }
 
-  const titulo = reagendar
-    ? `Reagendar a ${reagendar.paciente}`
+  const titulo = editar
+    ? editar.paciente
+      ? `Editar la cita de ${editar.paciente}`
+      : 'Editar bloqueo'
+    : reagendar
+      ? `Reagendar a ${reagendar.paciente}`
+      : form.modo === 'bloqueo'
+        ? 'Nuevo bloqueo'
+        : 'Nueva cita'
+  const descripcion = editar
+    ? editar.paciente
+      ? 'Corrige la fecha, la hora u otro dato. Si cambias la hora, vuelve a enviarle el recordatorio.'
+      : 'Corrige la fecha, la hora o el motivo.'
+    : reagendar
+      ? `La cita del ${formatearDiaLargo(fechaEnZona(reagendar.inicio, ZONA)).toLowerCase()} a las ${formatearHora(reagendar.inicio, ZONA)} queda ${reagendar.quedaComo === 'cancelada' ? 'cancelada' : 'como «No asistió»'}.`
+      : form.modo === 'bloqueo'
+        ? 'Un tiempo en que no atiendes: un trámite, la clínica, un viaje.'
+        : 'Si el horario choca con otra cita, te avisamos al guardar.'
+  const textoGuardar = editar
+    ? avisos.length > 0
+      ? 'Guardar igual'
+      : 'Guardar cambios'
     : form.modo === 'bloqueo'
-      ? 'Nuevo bloqueo'
-      : 'Nueva cita'
-  const descripcion = reagendar
-    ? `La cita del ${formatearDiaLargo(fechaEnZona(reagendar.inicio, ZONA)).toLowerCase()} a las ${formatearHora(reagendar.inicio, ZONA)} queda ${reagendar.quedaComo === 'cancelada' ? 'cancelada' : 'como «No asistió»'}.`
-    : form.modo === 'bloqueo'
-      ? 'Un tiempo en que no atiendes: un trámite, la clínica, un viaje.'
-      : 'Si el horario choca con otra cita, te avisamos al guardar.'
+      ? 'Guardar bloqueo'
+      : `${reagendar ? 'Reagendar' : 'Agendar'}${avisos.length > 0 ? ' igual' : ''}`
 
   return (
     <Sheet open={abierto} onOpenChange={onOpenChange}>
@@ -424,7 +509,7 @@ export function FormularioCita({
 
           <div className="flex flex-col gap-5 px-4 py-3 md:px-6">
             {/* Cita o bloqueo */}
-            {!reagendar && (
+            {!conPacienteFijo && (
               <div
                 role="radiogroup"
                 aria-label="Qué vas a agendar"
@@ -448,8 +533,8 @@ export function FormularioCita({
               </div>
             )}
 
-            {/* Al reagendar, el paciente es el de la original. */}
-            {form.modo === 'paciente' && !reagendar && (
+            {/* Al reagendar o editar, el paciente es el de la cita. */}
+            {form.modo === 'paciente' && !conPacienteFijo && (
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1.5 text-sm font-medium">Paciente</legend>
 
@@ -555,28 +640,70 @@ export function FormularioCita({
               </fieldset>
             )}
 
-            {form.modo === 'paciente' && opciones.tiposCita.length > 0 && (
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Tipo de cita
-                <select
-                  value={form.tipoCitaId}
-                  onChange={(e) => {
-                    const tipo = opciones.tiposCita.find((t) => t.id === e.target.value)
-                    // La duración se sugiere según el tipo; se puede cambiar.
-                    cambiar({
-                      tipoCitaId: e.target.value,
-                      duracionMin: tipo?.duracionMin ?? form.duracionMin,
-                    })
-                  }}
-                  className={claseCampo}
-                >
-                  {opciones.tiposCita.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {form.modo === 'paciente' && (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
+                  Tipo de cita
+                  <select
+                    name="tipo"
+                    value={form.tipoCitaId}
+                    aria-controls={`${ids}-tipo-nuevo`}
+                    aria-expanded={form.tipoCitaId === OTRO_TIPO}
+                    onChange={(e) => {
+                      const tipo = opciones.tiposCita.find((t) => t.id === e.target.value)
+                      // La duración se sugiere según el tipo; se puede cambiar.
+                      cambiar({
+                        tipoCitaId: e.target.value,
+                        duracionMin: tipo?.duracionMin ?? form.duracionMin,
+                      })
+                    }}
+                    className={claseCampo}
+                  >
+                    {/* Una cita sin tipo (o una lista vacía) no muestra otro tipo como elegido. */}
+                    {(form.tipoCitaId === '' || opciones.tiposCita.length === 0) && (
+                      <option value="">Sin tipo</option>
+                    )}
+                    {opciones.tiposCita.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.nombre}
+                      </option>
+                    ))}
+                    <option value={OTRO_TIPO}>Otro…</option>
+                  </select>
+                </label>
+                {/* «Otro…»: lo que escriba queda en la lista para la próxima vez (0035). */}
+                {form.tipoCitaId === OTRO_TIPO && (
+                  <label
+                    id={`${ids}-tipo-nuevo`}
+                    className="flex flex-col gap-1.5 text-sm font-medium"
+                  >
+                    Escribe el tipo de cita
+                    <input
+                      ref={campoTipoNuevo}
+                      type="text"
+                      name="tipo-nuevo"
+                      // Aparece porque lo pidió al elegir «Otro…»: el foco va a escribir.
+                      autoFocus
+                      required
+                      maxLength={60}
+                      autoComplete="off"
+                      autoCapitalize="sentences"
+                      enterKeyHint="done"
+                      placeholder="Por ejemplo: Limpieza"
+                      value={form.tipoNuevo.nombre}
+                      aria-invalid={errorTipo || undefined}
+                      aria-describedby={errorTipo ? `${ids}-error` : `${ids}-tipo-ayuda`}
+                      onChange={(e) =>
+                        cambiar({ tipoNuevo: { ...form.tipoNuevo, nombre: e.target.value } })
+                      }
+                      className={claseCampo}
+                    />
+                    <span id={`${ids}-tipo-ayuda`} className="text-muted-foreground font-normal">
+                      La próxima vez te aparece en la lista.
+                    </span>
+                  </label>
+                )}
+              </div>
             )}
 
             {opciones.profesionales.length > 1 && (
@@ -734,6 +861,7 @@ export function FormularioCita({
             )}
             {error && (
               <p
+                id={`${ids}-error`}
                 role="alert"
                 className="bg-destructive-bg text-destructive rounded-lg px-4 py-3 text-sm"
               >
@@ -741,11 +869,7 @@ export function FormularioCita({
               </p>
             )}
             <Button type="submit" size="lg" disabled={guardando}>
-              {guardando
-                ? 'Guardando…'
-                : form.modo === 'bloqueo'
-                  ? 'Guardar bloqueo'
-                  : `${reagendar ? 'Reagendar' : 'Agendar'}${avisos.length > 0 ? ' igual' : ''}`}
+              {guardando ? 'Guardando…' : textoGuardar}
             </Button>
           </SheetFooter>
         </form>

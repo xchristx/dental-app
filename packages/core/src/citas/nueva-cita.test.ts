@@ -41,6 +41,23 @@ describe('NuevaCita', () => {
     })
   })
 
+  it('acepta un tipo de cita nuevo y arregla su nombre', () => {
+    const r = NuevaCita.safeParse({
+      ...base,
+      tipoNuevo: { id: '8a0e1c2d-3b4f-4a5b-8c6d-7e8f9a0b1c2d', nombre: '  limpieza ' },
+    })
+    expect(r.success).toBe(true)
+    expect(r.data?.tipoNuevo?.nombre).toBe('Limpieza')
+  })
+
+  it('rechaza un tipo nuevo sin nombre', () => {
+    const r = NuevaCita.safeParse({
+      ...base,
+      tipoNuevo: { id: '8a0e1c2d-3b4f-4a5b-8c6d-7e8f9a0b1c2d', nombre: ' ' },
+    })
+    expect(r.error?.issues[0]?.message).toBe('Escribe el tipo de cita o elige uno de la lista.')
+  })
+
   it('acepta un bloqueo sin paciente', () => {
     expect(NuevaCita.safeParse({ ...base, paciente: { tipo: 'bloqueo' } }).success).toBe(true)
   })

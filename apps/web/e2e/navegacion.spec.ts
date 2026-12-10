@@ -27,7 +27,8 @@ test('pasar a otro día de la misma semana no va al servidor', async ({ page }) 
 
   await control(page, 'Día siguiente').click()
   await expect(tituloAgenda(page)).toHaveText(diaLargo(dia(2)))
-  await expect(page).toHaveURL(`/?fecha=${dia(2)}`)
+  // Hoy no lleva la fecha en la URL: si la prueba corre un miércoles, queda en "/".
+  await expect(page).toHaveURL(dia(2) === hoy() ? '/' : `/?fecha=${dia(2)}`)
   await expect(citasVisibles(page)).toHaveCount(2)
   await expect(citasVisibles(page).filter({ hasText: 'Sofía Céspedes' })).toHaveCount(1)
   await expect(citasVisibles(page).filter({ hasText: 'Diego Torrez' })).toHaveCount(1)

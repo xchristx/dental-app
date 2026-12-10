@@ -9,10 +9,12 @@ import {
   buscarPaciente,
   cambiarFecha,
   campo,
+  cerrarHoja,
   citasVisibles,
   control,
   entrarComoDemo,
   hoja,
+  valor,
 } from './apoyo/pagina'
 
 const SABADO = dia(12)
@@ -100,6 +102,40 @@ test('un bloqueo desde el celular', async () => {
   await expect(
     citasVisibles(page).filter({ hasText: 'Viaje a la clínica' }).filter({ hasText: 'Bloqueo' }),
   ).toHaveCount(1)
+})
+
+test('un tipo de cita que no está en la lista queda para la próxima vez (0035)', async () => {
+  await control(page, 'Agendar').click()
+  await buscarPaciente(h).fill('lucia')
+  await control(h, 'Lucía Fernández').click()
+  await campo(h, 'Tipo de cita').selectOption({ label: 'Otro…' })
+  await expect(campo(h, 'Escribe el tipo de cita')).toBeFocused()
+  await enviar()
+  await expect(alerta(h)).toHaveText('Escribe el tipo de cita o elige uno de la lista.')
+  await expect(campo(h, 'Escribe el tipo de cita')).toHaveAttribute('aria-invalid', 'true')
+
+  await campo(h, 'Escribe el tipo de cita').fill('  limpieza ')
+  await campo(h, 'Duración').selectOption({ label: '45 min' })
+  await campo(h, 'Hora').fill('12:00')
+  await enviar()
+  await expect(h).toBeHidden()
+
+  // La próxima vez está en la lista, con la duración con que se creó.
+  await control(page, 'Agendar').click()
+  await campo(h, 'Tipo de cita').selectOption({ label: 'Limpieza' })
+  expect(await valor(h, 'Duración')).toBe('45 min')
+
+  // Escribir uno que ya existe no lo duplica.
+  await buscarPaciente(h).fill('mateo')
+  await control(h, 'Mateo Flores').click()
+  await campo(h, 'Tipo de cita').selectOption({ label: 'Otro…' })
+  await campo(h, 'Escribe el tipo de cita').fill('LIMPIEZA')
+  await campo(h, 'Hora').fill('13:00')
+  await enviar()
+  await expect(h).toBeHidden()
+  await control(page, 'Agendar').click()
+  await expect(campo(h, 'Tipo de cita').locator('option', { hasText: /^Limpieza$/ })).toHaveCount(1)
+  await cerrarHoja(page)
 })
 
 test('una cita en otra semana lleva a ese día', async () => {

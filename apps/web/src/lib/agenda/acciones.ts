@@ -1,9 +1,11 @@
 import { refrescar } from '@/lib/consultas'
 import {
   ESTADOS_QUE_OCUPAN,
+  EditarCita,
   EstadoCita,
   NuevaCita,
   ReagendarCita,
+  puedeEditar,
   esFechaValida,
   estadoAlReagendar,
   esHoraValida,
@@ -95,6 +97,8 @@ export async function agendarCita(datos: unknown): Promise<ResultadoAgendar> {
 
   const { inicio, fin } = rangoDeLaCita(cita, ZONA)
   const esBloqueo = cita.paciente.tipo === 'bloqueo'
+  const tipoCitaId = esBloqueo ? null : await tipoDeLaCita(organizacion, cita)
+  if (tipoCitaId === undefined) return { ok: false, error: ERROR_GENERICO }
 
   const { error } = await supabase.from('citas').insert({
     id: cita.id,
@@ -102,7 +106,7 @@ export async function agendarCita(datos: unknown): Promise<ResultadoAgendar> {
     profesional_id: cita.profesionalId,
     lugar_id: cita.lugarId,
     paciente_id: pacienteId,
-    tipo_cita_id: esBloqueo ? null : cita.tipoCitaId,
+    tipo_cita_id: tipoCitaId,
     nota: cita.nota,
     inicio: inicio.toISOString(),
     fin: fin.toISOString(),
@@ -137,6 +141,40 @@ export async function agendarCita(datos: unknown): Promise<ResultadoAgendar> {
 async function organizacionDelUsuario(supabase: Supabase): Promise<string | null> {
   const { data } = await supabase.rpc('org_ids_del_usuario')
   return Array.isArray(data) && typeof data[0] === 'string' ? data[0] : null
+}
+
+/**
+ * El id del tipo de la cita. Si escribió uno nuevo en «Otro…» (0035), se
+ * agrega al catálogo con la duración de esta cita y queda en la lista.
+ * undefined si no se pudo guardar.
+ */
+async function tipoDeLaCita(
+  organizacion: string,
+  cita: Pick<NuevaCita, 'tipoCitaId' | 'tipoNuevo' | 'duracionMin'>,
+): Promise<string | null | undefined> {
+  if (!cita.tipoNuevo) return cita.tipoCitaId
+  const { id, nombre } = cita.tipoNuevo
+  // Con el id del cliente, reintentar no lo duplica (0003).
+  const { error } = await supabase
+    .from('tipos_cita')
+    .upsert(
+      { id, organization_id: organizacion, nombre, duracion_min: cita.duracionMin },
+      { onConflict: 'id', ignoreDuplicates: true },
+    )
+  if (!error) return id
+  // Ya hay uno con ese nombre (por ejemplo, lo creó otra pestaña): se usa ese.
+  if (error.code === '23505') {
+    const { data } = await supabase
+      .from('tipos_cita')
+      .select('id')
+      .is('deleted_at', null)
+      .ilike('nombre', nombre.replace(/[\\%_]/g, '\\$&'))
+      .limit(1)
+      .maybeSingle()
+    if (data) return data.id
+  }
+  console.error(`[tipo de cita] código=${error.code}: ${error.message}`)
+  return undefined
 }
 
 /**
@@ -443,6 +481,15 @@ export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar>
     return { ok: false, error: 'Elige un horario que todavía no haya pasado.' }
   }
 
+  let tipoCitaId = nueva.tipoCitaId
+  if (nueva.tipoNuevo) {
+    const organizacion = await organizacionDelUsuario(supabase)
+    if (!organizacion) return { ok: false, error: 'Tu usuario no tiene acceso a ninguna agenda.' }
+    const tipo = await tipoDeLaCita(organizacion, nueva)
+    if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
+    tipoCitaId = tipo
+  }
+
   const { error } = await supabase.rpc('reagendar_cita', {
     p_original: nueva.citaOriginalId,
     p_estado_original: estadoOriginal,
@@ -451,7 +498,7 @@ export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar>
     p_lugar: nueva.lugarId,
     p_inicio: inicio.toISOString(),
     p_fin: fin.toISOString(),
-    p_tipo_cita: nueva.tipoCitaId ?? undefined,
+    p_tipo_cita: tipoCitaId ?? undefined,
     p_nota: nueva.nota ?? undefined,
   })
 
@@ -481,6 +528,74 @@ export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar>
 
   refrescar()
   return { ok: true, fecha: nueva.fecha, id: nueva.id }
+}
+
+// ---------------------------------------------------------------------------
+// Editar (0036)
+// ---------------------------------------------------------------------------
+
+const NO_SE_EDITA = 'Esta cita ya no se puede cambiar. Si hace falta, reagéndala.'
+
+/**
+ * Corrige una cita agendada o confirmada: fecha, hora, duración, lugar,
+ * profesional, tipo y nota. La cita es la misma (no queda historial). Si cambia
+ * la hora, Postgres borra el recordatorio enviado y la confirmación.
+ */
+export async function editarCita(datos: unknown): Promise<ResultadoReagendar> {
+  const validacion = EditarCita.safeParse(datos)
+  if (!validacion.success) {
+    return { ok: false, error: validacion.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+  const cambios = validacion.data
+  const cita = await leerCita(supabase, cambios.id)
+  if (!cita) return NO_ENCONTRADA
+  if (!puedeEditar(EstadoCita.parse(cita.estado))) return { ok: false, error: NO_SE_EDITA }
+
+  const esBloqueo = cita.paciente_id === null
+  let tipoCitaId: string | null = null
+  if (!esBloqueo) {
+    const organizacion = await organizacionDelUsuario(supabase)
+    if (!organizacion) return { ok: false, error: 'Tu usuario no tiene acceso a ninguna agenda.' }
+    const tipo = await tipoDeLaCita(organizacion, cambios)
+    if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
+    tipoCitaId = tipo
+  }
+
+  const { inicio, fin } = rangoDeLaCita(cambios, ZONA)
+  const { error } = await supabase
+    .from('citas')
+    .update({
+      profesional_id: cambios.profesionalId,
+      lugar_id: cambios.lugarId,
+      tipo_cita_id: tipoCitaId,
+      nota: cambios.nota,
+      inicio: inicio.toISOString(),
+      fin: fin.toISOString(),
+    })
+    .eq('id', cambios.id)
+
+  if (error) {
+    switch (error.code) {
+      case '23P01':
+        return {
+          ok: false,
+          error: await describirChoque(supabase, error.message, cambios, inicio, fin, cambios.id),
+        }
+      case 'RT012':
+        return { ok: false, error: NO_SE_EDITA }
+      case '23503':
+        return {
+          ok: false,
+          error: 'Algún dato ya no existe. Recarga la página e inténtalo de nuevo.',
+        }
+      default:
+        console.error(`[editar] código=${error.code}: ${error.message}`)
+        return { ok: false, error: ERROR_GENERICO }
+    }
+  }
+
+  refrescar()
+  return { ok: true, fecha: cambios.fecha, id: cambios.id }
 }
 
 // ---------------------------------------------------------------------------
