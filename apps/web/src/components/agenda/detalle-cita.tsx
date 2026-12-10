@@ -7,6 +7,7 @@ import {
   CalendarPlusIcon,
   CheckIcon,
   NotePencilIcon,
+  PencilSimpleIcon,
   ProhibitIcon,
   UserCheckIcon,
   WarningIcon,
@@ -26,10 +27,15 @@ import {
   formatearHora,
   formatearLlegada,
   mensajeRecordatorio,
+  puedeEditar,
   puedeEnviarRecordatorio,
   puedeReagendar,
 } from '@dental/core'
-import { FormularioCita, type DatosReagendar } from '@/components/agenda/agendar-cita'
+import {
+  FormularioCita,
+  type DatosEditar,
+  type DatosReagendar,
+} from '@/components/agenda/agendar-cita'
 import { AvisoAlergias } from '@/components/historia/aviso-alergias'
 import { FormularioEvolucion, ListaEvoluciones } from '@/components/historia/evolucion'
 import { Button } from '@/components/ui/button'
@@ -102,7 +108,10 @@ export function DetalleSeleccionado({
   )
 }
 
-/** Detalle de una cita: datos, estado (0005), recordatorio por WhatsApp y reagendar (0012). */
+/**
+ * Detalle de una cita: datos, estado (0005), recordatorio por WhatsApp,
+ * reagendar (0012) y editar (0036).
+ */
 export function DetalleCita({
   cita,
   citasDelDia,
@@ -119,6 +128,7 @@ export function DetalleCita({
 }) {
   const ir = useIr()
   const [reagendando, setReagendando] = useState<DatosReagendar | null>(null)
+  const [editando, setEditando] = useState<DatosEditar | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pendiente, iniciar] = useTransition()
   const [confirmarCancelacion, setConfirmarCancelacion] = useState(false)
@@ -148,6 +158,7 @@ export function DetalleCita({
     ? []
     : estadosSiguientes(cita.estado, esBloqueo, { inicio: cita.inicio, ahora, zona: ZONA })
   const sePuedeReagendar = puedeReagendar({ estado: cita.estado, esBloqueo }, reagendada)
+  const sePuedeEditar = !reagendada && puedeEditar(cita.estado)
   const yaNoOcupa = cita.estado === 'no_asistio' || cita.estado === 'cancelada'
   const fecha = fechaEnZona(cita.inicio, ZONA)
   const horario = `${formatearHora(cita.inicio, ZONA)} – ${formatearHora(cita.fin, ZONA)}`
@@ -196,6 +207,20 @@ export function DetalleCita({
     })
   }
 
+  function abrirEditar() {
+    setError(null)
+    setEditando({
+      citaId: cita.id,
+      paciente: cita.paciente,
+      profesionalId: cita.profesionalId,
+      lugarId: cita.lugarId,
+      tipoCitaId: cita.tipoCitaId,
+      duracionMin: Math.round((cita.fin.getTime() - cita.inicio.getTime()) / 60_000),
+      nota: cita.nota,
+      inicio: cita.inicio,
+    })
+  }
+
   // Empieza en el día de la cita, o en hoy si ese día ya pasó.
   const hoy = fechaEnZona(ahora, ZONA)
   const fechaParaReagendar = fecha < hoy ? hoy : fecha
@@ -210,6 +235,13 @@ export function DetalleCita({
       Reagendar
     </Button>
   )
+  // Editar corrige un error (otra hora, otro lugar); reagendar es cuando el paciente cambia.
+  const botonEditar = sePuedeEditar && (
+    <Button variant="outline" disabled={pendiente} onClick={abrirEditar}>
+      <PencilSimpleIcon weight="bold" />
+      Editar
+    </Button>
+  )
 
   return (
     <>
@@ -222,6 +254,20 @@ export function DetalleCita({
           reagendar={reagendando}
           // Se abre el detalle de la cita nueva, para enviarle el recordatorio con la hora nueva.
           onGuardada={(nueva) => void ir(`/?fecha=${nueva.fecha}&cita=${nueva.id}`)}
+        />
+      )}
+      {editando && (
+        <FormularioCita
+          opciones={opciones}
+          fecha={fecha}
+          abierto
+          onOpenChange={(abierto) => !abierto && setEditando(null)}
+          editar={editando}
+          // Vuelve al detalle de la misma cita, en su día (por si cambió).
+          onGuardada={(editada) => {
+            setEditando(null)
+            void ir(`/?fecha=${editada.fecha}&cita=${editada.id}`, { reemplazar: true })
+          }}
         />
       )}
       {cita.pacienteId && historia.data && (
@@ -242,7 +288,7 @@ export function DetalleCita({
         />
       )}
       <Sheet
-        open={!reagendando && !escribiendo}
+        open={!reagendando && !editando && !escribiendo}
         onOpenChange={(abierto) => {
           // Cerrar solo cambia la URL: los datos ya están en la página.
           if (!abierto) void ir(urlCerrar, { reemplazar: true })
@@ -329,6 +375,7 @@ export function DetalleCita({
             {(siguientes.includes('atendida') ||
               siguientes.includes('confirmada') ||
               siguientes.includes('no_asistio') ||
+              botonEditar ||
               (!yaNoOcupa && botonReagendar)) && (
               <div className="flex flex-col gap-2">
                 {siguientes.includes('atendida') && (
@@ -360,7 +407,14 @@ export function DetalleCita({
                     )}
                   </div>
                 )}
-                {botonReagendar}
+                {botonEditar && botonReagendar ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {botonEditar}
+                    {botonReagendar}
+                  </div>
+                ) : (
+                  botonEditar || botonReagendar
+                )}
               </div>
             )}
 
