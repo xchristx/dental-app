@@ -1,0 +1,15 @@
+// Íconos de Phosphor (docs/diseno.md), importados uno por uno: el índice del
+// paquete trae los más de mil íconos y agranda la app.
+export { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
+export { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank'
+export { CalendarDotsIcon } from 'phosphor-react-native/src/icons/CalendarDots'
+export { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft'
+export { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight'
+export { CheckIcon } from 'phosphor-react-native/src/icons/Check'
+export { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass'
+export { PhoneIcon } from 'phosphor-react-native/src/icons/Phone'
+export { ProhibitIcon } from 'phosphor-react-native/src/icons/Prohibit'
+export { SignOutIcon } from 'phosphor-react-native/src/icons/SignOut'
+export { UserCheckIcon } from 'phosphor-react-native/src/icons/UserCheck'
+export { UsersIcon } from 'phosphor-react-native/src/icons/Users'
+export { WhatsappLogoIcon } from 'phosphor-react-native/src/icons/WhatsappLogo'

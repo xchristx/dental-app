@@ -6,3 +6,7 @@ supabase/.temp
 docs
 playwright-report
 test-results
+# Generados por Expo (apps/mobile)
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/.expo

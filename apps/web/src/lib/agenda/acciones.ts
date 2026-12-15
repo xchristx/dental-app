@@ -1,6 +1,5 @@
 import { refrescar } from '@/lib/consultas'
 import {
-  ESTADOS_QUE_OCUPAN,
   EditarCita,
   EstadoCita,
   NuevaCita,
@@ -10,18 +9,25 @@ import {
   estadoAlReagendar,
   esHoraValida,
   fechaEnZona,
-  formatearHora,
   inicioDelDia,
   finSiSeAtiendeCompleta,
   instanteLocal,
-  motivoPorHora,
-  puedeCambiarA,
-  puedeEnviarRecordatorio,
   rangoDeLaCita,
   sumarDias,
   telefonoParaWhatsApp,
   type Fecha,
 } from '@dental/core'
+import {
+  ERROR_GENERICO,
+  ES_UUID,
+  NO_ENCONTRADA,
+  cambiarEstadoCita as cambiarEstadoCitaEn,
+  describirChoque,
+  leerCita,
+  marcarRecordatorioEnviado as marcarRecordatorioEnviadoEn,
+  type ResultadoCita,
+  type Supabase,
+} from '@dental/datos'
 import { supabase } from '@/lib/supabase/cliente'
 import { ZONA } from './zona'
 
@@ -60,10 +66,6 @@ export async function ocupacionDelDia(fecha: string): Promise<CitaDelDia[]> {
     estado: EstadoCita.parse(c.estado),
   }))
 }
-
-const ERROR_GENERICO = 'No pudimos guardar la cita. Revisa tu conexión e inténtalo de nuevo.'
-
-type Supabase = typeof supabase
 
 export async function agendarCita(datos: unknown): Promise<ResultadoAgendar> {
   const validacion = NuevaCita.safeParse(datos)
@@ -177,151 +179,20 @@ async function tipoDeLaCita(
   return undefined
 }
 
-/**
- * Postgres rechazó la cita por una restricción de exclusión (0002). Se busca
- * la cita con la que choca para decir cuál es, en vez de un error genérico.
- */
-async function describirChoque(
-  supabase: Supabase,
-  mensaje: string,
-  cita: Pick<NuevaCita, 'profesionalId' | 'lugarId'>,
-  inicio: Date,
-  fin: Date,
-  /** Al reagendar, la original vuelve a estar activa tras el rechazo: no es ella. */
-  excluirId?: string,
-): Promise<string> {
-  const porSillon = mensaje.includes('citas_sin_choque_sillon')
-
-  let consulta = supabase
-    .from('citas')
-    .select(
-      'inicio, fin, nota, paciente:pacientes(nombre), lugar:lugares(nombre), profesional:profesionales(nombre)',
-    )
-    .is('deleted_at', null)
-    .in('estado', [...ESTADOS_QUE_OCUPAN])
-    .lt('inicio', fin.toISOString())
-    .gt('fin', inicio.toISOString())
-    .order('inicio')
-    .limit(1)
-  if (excluirId) consulta = consulta.neq('id', excluirId)
-  consulta = porSillon
-    ? consulta.eq('lugar_id', cita.lugarId)
-    : consulta.eq('profesional_id', cita.profesionalId)
-
-  const { data } = await consulta.maybeSingle()
-  if (!data) return 'Ese horario choca con otra cita.'
-
-  const horario = `de ${formatearHora(new Date(data.inicio), ZONA)} a ${formatearHora(new Date(data.fin), ZONA)}`
-  const quien = data.paciente?.nombre ?? data.nota ?? 'un bloqueo'
-
-  if (porSillon) {
-    return `${data.lugar.nombre} ya está ocupado ${horario} (${data.profesional.nombre}, ${quien}).`
-  }
-  const sujeto =
-    cita.profesionalId === (await profesionalDelUsuario(supabase))
-      ? 'Ya tienes'
-      : `${data.profesional.nombre} ya tiene`
-  return `${sujeto} una cita ${horario} en ${data.lugar.nombre} (${quien}).`
-}
-
-async function profesionalDelUsuario(supabase: Supabase): Promise<string | null> {
-  const { data: sesion } = await supabase.auth.getClaims()
-  const { data } = await supabase
-    .from('miembros')
-    .select('profesional_id')
-    .eq('user_id', sesion?.claims.sub ?? '')
-    .is('deleted_at', null)
-    .maybeSingle()
-  return data?.profesional_id ?? null
-}
-
 // ---------------------------------------------------------------------------
 // Detalle de una cita: estado, llegada, recordatorio y teléfono (0005)
 // ---------------------------------------------------------------------------
 
-export type ResultadoCita = { ok: true } | { ok: false; error: string }
-
-const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const NO_ENCONTRADA = {
-  ok: false,
-  error: 'No encontramos esa cita. Recarga la página.',
-} as const satisfies ResultadoCita
-
-async function leerCita(supabase: Supabase, id: string) {
-  if (!ES_UUID.test(id)) return null
-  const { data } = await supabase
-    .from('citas')
-    .select(
-      'id, estado, paciente_id, profesional_id, lugar_id, inicio, fin, fin_previsto, llegada_at',
-    )
-    .eq('id', id)
-    .is('deleted_at', null)
-    .maybeSingle()
-  return data
-}
+export type { ResultadoCita } from '@dental/datos'
 
 /**
  * Cambia el estado de una cita. "Llegó" (atendida) guarda la hora actual;
  * volver a agendada borra la llegada. Reactivar una cita puede chocar con otra.
  */
 export async function cambiarEstadoCita(id: string, estado: string): Promise<ResultadoCita> {
-  const nuevo = EstadoCita.safeParse(estado)
-  if (!nuevo.success) return { ok: false, error: 'Estado no válido.' }
-  const cita = await leerCita(supabase, id)
-  if (!cita) return NO_ENCONTRADA
-
-  const actual = EstadoCita.parse(cita.estado)
-  const momento = { inicio: new Date(cita.inicio), ahora: new Date(), zona: ZONA }
-  // Las reglas de tiempo (0013): por ejemplo, no se marca "No asistió" antes de la hora.
-  const motivo = motivoPorHora(nuevo.data, momento)
-  if (motivo) return { ok: false, error: motivo }
-  if (!puedeCambiarA(actual, nuevo.data, cita.paciente_id === null, momento)) {
-    return { ok: false, error: 'La cita ya cambió. Recarga la página.' }
-  }
-  // Reactivar una cita que ya se reagendó dejaría al paciente con dos citas (0012).
-  if (nuevo.data === 'agendada' && (await yaSeReagendo(supabase, id))) {
-    return {
-      ok: false,
-      error: 'Esta cita ya se reagendó. Si hace falta, cambia o cancela la cita nueva.',
-    }
-  }
-
-  const llegada =
-    nuevo.data === 'atendida'
-      ? (cita.llegada_at ?? new Date().toISOString())
-      : nuevo.data === 'agendada'
-        ? null
-        : cita.llegada_at
-
-  // Deshacer "Llegó" también deshace la extensión por llegada tarde (0013).
-  const fin = nuevo.data === 'agendada' && cita.fin_previsto ? cita.fin_previsto : cita.fin
-  const { error } = await supabase
-    .from('citas')
-    .update({
-      estado: nuevo.data,
-      llegada_at: llegada,
-      fin,
-      fin_previsto: fin === cita.fin ? cita.fin_previsto : null,
-    })
-    .eq('id', id)
-
-  if (error) {
-    if (error.code === '23P01') {
-      const mensaje = await describirChoque(
-        supabase,
-        error.message,
-        { profesionalId: cita.profesional_id, lugarId: cita.lugar_id },
-        new Date(cita.inicio),
-        new Date(cita.fin),
-      )
-      return { ok: false, error: `No se puede volver a agendar: ${mensaje}` }
-    }
-    console.error(`[estado] código=${error.code}: ${error.message}`)
-    return { ok: false, error: ERROR_GENERICO }
-  }
-
-  refrescar()
-  return { ok: true }
+  const resultado = await cambiarEstadoCitaEn(supabase, id, estado)
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
 /** Corrige la hora real de llegada ("HH:MM", hora local del día de la cita). */
@@ -398,21 +269,9 @@ export async function extenderCita(id: string): Promise<ResultadoCita> {
 
 /** Marca que se envió el recordatorio por WhatsApp (0005). */
 export async function marcarRecordatorioEnviado(id: string): Promise<ResultadoCita> {
-  const cita = await leerCita(supabase, id)
-  if (!cita) return NO_ENCONTRADA
-  if (!puedeEnviarRecordatorio(EstadoCita.parse(cita.estado), new Date(cita.inicio), new Date())) {
-    return { ok: false, error: 'Esta cita ya empezó o no está activa.' }
-  }
-  const { error } = await supabase
-    .from('citas')
-    .update({ recordatorio_enviado_at: new Date().toISOString() })
-    .eq('id', id)
-  if (error) {
-    console.error(`[recordatorio] código=${error.code}: ${error.message}`)
-    return { ok: false, error: ERROR_GENERICO }
-  }
-  refrescar()
-  return { ok: true }
+  const resultado = await marcarRecordatorioEnviadoEn(supabase, id)
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
 /** Guarda el teléfono de un paciente, para poder enviarle recordatorios. */
@@ -448,15 +307,6 @@ export async function guardarTelefono(
 
 export type ResultadoReagendar =
   { ok: true; fecha: Fecha; id: string } | { ok: false; error: string }
-
-async function yaSeReagendo(supabase: Supabase, id: string): Promise<boolean> {
-  const { count } = await supabase
-    .from('citas')
-    .select('id', { count: 'exact', head: true })
-    .eq('reagendada_desde', id)
-    .is('deleted_at', null)
-  return (count ?? 0) > 0
-}
 
 /**
  * Crea la cita nueva y deja la original cancelada o como "no asistió", en una
