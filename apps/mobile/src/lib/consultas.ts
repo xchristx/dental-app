@@ -1,0 +1,104 @@
+import {
+  agendarCita,
+  cambiarEstadoCita,
+  citasDelDia,
+  editarCita,
+  enlacesDeLaSemana,
+  fichaDePaciente,
+  guardarTelefono,
+  listaDePacientes,
+  marcarRecordatorioEnviado,
+  ocupacionDelDia,
+  opcionesParaAgendar,
+  reagendarCita,
+  type CitaAgenda,
+  type ResultadoAgendar,
+  type ResultadoReagendar,
+  type ResultadoCita,
+} from '@dental/datos'
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
+import { AppState } from 'react-native'
+import type { Fecha } from '@dental/core'
+import { supabase } from './supabase'
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Como en la web: lo ya leído se muestra al instante y se refresca atrás.
+      staleTime: 30_000,
+      retry: 1,
+    },
+  },
+})
+
+// En React Native no hay "foco de ventana": volver a la app cuenta como foco,
+// para que la agenda se refresque si cambió algo desde la web.
+AppState.addEventListener('change', (estado) => focusManager.setFocused(estado === 'active'))
+// Sin un detector de red, TanStack asume que siempre hay conexión.
+onlineManager.setOnline(true)
+
+export const consultaDia = (fecha: Fecha) => ({
+  queryKey: ['dia', fecha] as const,
+  queryFn: () => citasDelDia(supabase, fecha),
+})
+
+export const consultaPacientes = () => ({
+  queryKey: ['pacientes'] as const,
+  queryFn: () => listaDePacientes(supabase),
+})
+
+export const consultaFicha = (id: string) => ({
+  queryKey: ['paciente', id] as const,
+  queryFn: () => fichaDePaciente(supabase, id),
+})
+
+/**
+ * De qué cita viene y a cuál se reagendó cada cita del día (0012). Una cita
+ * reagendada queda como historial: los cambios se hacen en la nueva.
+ */
+export const consultaEnlaces = (fecha: Fecha, citas: CitaAgenda[] | undefined) => ({
+  queryKey: ['enlaces', fecha, citas?.map((c) => c.id).join(',') ?? ''] as const,
+  queryFn: () => enlacesDeLaSemana(supabase, citas ?? []),
+  enabled: citas !== undefined,
+})
+
+/** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
+export const consultaOpciones = () => ({
+  queryKey: ['opciones'] as const,
+  queryFn: () => opcionesParaAgendar(supabase),
+  staleTime: 5 * 60_000,
+})
+
+/** Citas de un día, de todas las profesionales, para los huecos libres y los avisos (0004). */
+export const consultaOcupacion = (fecha: Fecha) => ({
+  queryKey: ['ocupacion', fecha] as const,
+  queryFn: async () =>
+    (await ocupacionDelDia(supabase, fecha)).map((c) => ({
+      ...c,
+      inicio: new Date(c.inicio),
+      fin: new Date(c.fin),
+    })),
+})
+
+/** Después de un cambio, todo lo que se ve se vuelve a pedir. */
+async function refrescarSiSalio<R extends ResultadoCita | ResultadoAgendar | ResultadoReagendar>(
+  resultado: R,
+) {
+  if (resultado.ok) await queryClient.invalidateQueries()
+  return resultado
+}
+
+export const cambiarEstado = (id: string, estado: string) =>
+  cambiarEstadoCita(supabase, id, estado).then(refrescarSiSalio)
+
+export const recordatorioEnviado = (id: string) =>
+  marcarRecordatorioEnviado(supabase, id).then(refrescarSiSalio)
+
+export const agendar = (datos: unknown) => agendarCita(supabase, datos).then(refrescarSiSalio)
+
+export const guardarCelular = (pacienteId: string, telefono: string) =>
+  guardarTelefono(supabase, pacienteId, telefono).then(refrescarSiSalio)
+
+export const reagendar = (datos: unknown) => reagendarCita(supabase, datos).then(refrescarSiSalio)
+
+export const editar = (datos: unknown) => editarCita(supabase, datos).then(refrescarSiSalio)

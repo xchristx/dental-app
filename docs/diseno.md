@@ -10,7 +10,7 @@ Cómo se ve y cómo se comporta la interfaz. Las decisiones de fondo están en [
 
 ## Tokens
 
-Se definen una sola vez en [`apps/web/src/globals.css`](../apps/web/src/globals.css) (Tailwind v4). Todos los pares de texto y fondo cumplen contraste AA (4,5 o más).
+Se definen una sola vez en [`apps/web/src/globals.css`](../apps/web/src/globals.css) (Tailwind v4). Todos los pares de texto y fondo cumplen contraste AA (4,5 o más). La app Android los repite en [`apps/mobile/src/tema.ts`](../apps/mobile/src/tema.ts), y `tema.test.ts` falla si se separan (0037).
 
 En el código, los neutros usan los nombres de shadcn/ui, para que sus componentes funcionen sin cambios:
 
