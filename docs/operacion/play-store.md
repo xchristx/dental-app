@@ -93,6 +93,7 @@ npx eas-cli@latest build -p android --profile demo
 
      • Todas tus citas de todos los lugares en un solo día, con un color por lugar.
      • Agenda una cita o un bloqueo tocando un horario libre. Te avisa si queda poco tiempo para trasladarte o si choca con otra cita.
+     • Reagenda una cita cuando el paciente pide otro día o no vino, o corrige una hora mal escrita.
      • «Llegó», «Confirmó» o «No asistió» en un toque, con la hora real de llegada.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
      • Tus pacientes con búsqueda, su celular y cómo suelen llegar.

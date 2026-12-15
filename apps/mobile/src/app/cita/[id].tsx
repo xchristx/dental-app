@@ -2,11 +2,14 @@ import {
   calcularLlegada,
   enlaceWhatsApp,
   estadosSiguientes,
+  fechaEnZona,
   formatearDiaLargo,
   formatearHora,
   formatearLlegada,
   mensajeRecordatorio,
+  puedeEditar,
   puedeEnviarRecordatorio,
+  puedeReagendar,
   ZONA_LA_PAZ,
   type EstadoCita,
 } from '@dental/core'
@@ -14,20 +17,23 @@ import type { ResultadoCita } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
 import {
   ArrowCounterClockwiseIcon,
+  ArrowRightIcon,
+  CalendarPlusIcon,
   CheckIcon,
+  PencilSimpleIcon,
   ProhibitIcon,
   UserCheckIcon,
   WhatsappLogoIcon,
 } from '@/componentes/iconos'
 import { MensajeError } from '@/componentes/varios'
-import { cambiarEstado, consultaDia, recordatorioEnviado } from '@/lib/consultas'
-import { badges, colores, lugares, MARGEN, tipografia } from '@/tema'
+import { cambiarEstado, consultaDia, consultaEnlaces, recordatorioEnviado } from '@/lib/consultas'
+import { badges, colores, lugares, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
 
 const DESHACER: Record<EstadoCita, string> = {
   agendada: '',
@@ -46,6 +52,8 @@ export default function DetalleCita() {
   const { id, fecha } = useLocalSearchParams<{ id: string; fecha: string }>()
   const dia = useQuery(consultaDia(fecha))
   const cita = dia.data?.find((c) => c.id === id)
+  // De qué cita viene y a cuál se reagendó (0012), para todas las del día.
+  const enlaces = useQuery(consultaEnlaces(fecha, dia.data))
   const [error, setError] = useState<string | null>(null)
   const [pendiente, setPendiente] = useState<string | null>(null)
   const [confirmarCancelacion, setConfirmarCancelacion] = useState(false)
@@ -60,12 +68,23 @@ export default function DetalleCita() {
 
   const esBloqueo = cita.paciente === null
   const ahora = new Date()
+  const enlacesCita = enlaces.data?.[cita.id]
+  // Una cita ya reagendada queda como historial: los cambios se hacen en la nueva.
+  const reagendada = (enlacesCita?.hacia ?? null) !== null
+  // Hasta saber si ya se reagendó, no se ofrece reagendar ni editar.
+  const enlacesListos = enlacesCita !== undefined
   // Los botones dependen de la hora (0013): "No asistió" recién desde la hora de la cita.
-  const siguientes = estadosSiguientes(cita.estado, esBloqueo, {
-    inicio: cita.inicio,
-    ahora,
-    zona: ZONA_LA_PAZ,
-  })
+  const siguientes = reagendada
+    ? []
+    : estadosSiguientes(cita.estado, esBloqueo, {
+        inicio: cita.inicio,
+        ahora,
+        zona: ZONA_LA_PAZ,
+      })
+  const sePuedeReagendar =
+    enlacesListos && puedeReagendar({ estado: cita.estado, esBloqueo }, reagendada)
+  const sePuedeEditar = enlacesListos && !reagendada && puedeEditar(cita.estado)
+  const yaNoOcupa = cita.estado === 'no_asistio' || cita.estado === 'cancelada'
   const lugar = lugares[cita.lugar.color]
   const badge = badges[cita.estado]
   const horario = `${formatearHora(cita.inicio, ZONA_LA_PAZ)} – ${formatearHora(cita.fin, ZONA_LA_PAZ)}`
@@ -103,6 +122,31 @@ export default function DetalleCita() {
 
   const ocupado = pendiente !== null
 
+  // Editar corrige un error (otra hora, otro lugar); reagendar es cuando el paciente cambia (0036).
+  const abrir = (accion: 'reagendar' | 'editar') =>
+    router.push({ pathname: '/agendar', params: { accion, cita: cita.id, dia: fecha } })
+  const botonReagendar = sePuedeReagendar && (
+    <Boton
+      // Si no vino o se canceló, lo siguiente es reagendar: va como botón principal.
+      variante={yaNoOcupa ? 'principal' : 'secundario'}
+      deshabilitado={ocupado}
+      onPress={() => abrir('reagendar')}
+      icono={(color) => <CalendarPlusIcon color={color} size={20} weight="bold" />}
+    >
+      Reagendar
+    </Boton>
+  )
+  const botonEditar = sePuedeEditar && (
+    <Boton
+      variante="secundario"
+      deshabilitado={ocupado}
+      onPress={() => abrir('editar')}
+      icono={(color) => <PencilSimpleIcon color={color} size={20} weight="bold" />}
+    >
+      Editar
+    </Boton>
+  )
+
   return (
     <ScrollView contentContainerStyle={estilos.contenido}>
       <View style={estilos.encabezado}>
@@ -133,7 +177,16 @@ export default function DetalleCita() {
         {!esBloqueo && cita.nota && <Text style={tipografia.texto}>{cita.nota}</Text>}
       </View>
 
+      {(enlacesCita?.desde || enlacesCita?.hacia) && (
+        <View style={estilos.grupo}>
+          {enlacesCita.desde && <EnlaceCita texto="Reagendada desde" destino={enlacesCita.desde} />}
+          {enlacesCita.hacia && <EnlaceCita texto="Reagendada para" destino={enlacesCita.hacia} />}
+        </View>
+      )}
+
       {error && <MensajeError>{error}</MensajeError>}
+
+      {yaNoOcupa && botonReagendar}
 
       <View style={estilos.grupo}>
         {siguientes.includes('atendida') && (
@@ -174,6 +227,14 @@ export default function DetalleCita() {
               </View>
             )}
           </View>
+        )}
+        {botonEditar && !yaNoOcupa && botonReagendar ? (
+          <View style={estilos.fila}>
+            <View style={{ flex: 1 }}>{botonEditar}</View>
+            <View style={{ flex: 1 }}>{botonReagendar}</View>
+          </View>
+        ) : (
+          botonEditar || (!yaNoOcupa && botonReagendar)
         )}
       </View>
 
@@ -272,6 +333,26 @@ export default function DetalleCita() {
   )
 }
 
+/** La cita de la que viene o a la que se reagendó. Tocarla abre su detalle. */
+function EnlaceCita({ texto, destino }: { texto: string; destino: { id: string; inicio: Date } }) {
+  const fecha = fechaEnZona(destino.inicio, ZONA_LA_PAZ)
+  const cuando = `${formatearDiaLargo(fecha)} · ${formatearHora(destino.inicio, ZONA_LA_PAZ)}`
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${texto}: ${cuando}`}
+      onPress={() => router.replace({ pathname: '/cita/[id]', params: { id: destino.id, fecha } })}
+      style={({ pressed }) => [estilos.enlace, pressed && { backgroundColor: colores.muted }]}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={estilos.secundario}>{texto}</Text>
+        <Text style={[tipografia.texto, { fontVariant: ['tabular-nums'] }]}>{cuando}</Text>
+      </View>
+      <ArrowRightIcon color={colores.texto} size={20} weight="bold" />
+    </Pressable>
+  )
+}
+
 const estilos = StyleSheet.create({
   contenido: { padding: MARGEN, paddingTop: 24, gap: 20 },
   encabezado: { gap: 6 },
@@ -279,6 +360,17 @@ const estilos = StyleSheet.create({
   secundario: { ...tipografia.chico, color: colores.textoSecundario },
   grupo: { gap: 8 },
   fila: { flexDirection: 'row', gap: 8 },
+  enlace: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: TOQUE_MINIMO,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: radios.campo,
+  },
   confirmar: {
     gap: 8,
     padding: 12,

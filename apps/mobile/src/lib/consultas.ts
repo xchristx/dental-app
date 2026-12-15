@@ -2,13 +2,18 @@ import {
   agendarCita,
   cambiarEstadoCita,
   citasDelDia,
+  editarCita,
+  enlacesDeLaSemana,
   fichaDePaciente,
   guardarTelefono,
   listaDePacientes,
   marcarRecordatorioEnviado,
   ocupacionDelDia,
   opcionesParaAgendar,
+  reagendarCita,
+  type CitaAgenda,
   type ResultadoAgendar,
+  type ResultadoReagendar,
   type ResultadoCita,
 } from '@dental/datos'
 import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
@@ -47,6 +52,16 @@ export const consultaFicha = (id: string) => ({
   queryFn: () => fichaDePaciente(supabase, id),
 })
 
+/**
+ * De qué cita viene y a cuál se reagendó cada cita del día (0012). Una cita
+ * reagendada queda como historial: los cambios se hacen en la nueva.
+ */
+export const consultaEnlaces = (fecha: Fecha, citas: CitaAgenda[] | undefined) => ({
+  queryKey: ['enlaces', fecha, citas?.map((c) => c.id).join(',') ?? ''] as const,
+  queryFn: () => enlacesDeLaSemana(supabase, citas ?? []),
+  enabled: citas !== undefined,
+})
+
 /** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
 export const consultaOpciones = () => ({
   queryKey: ['opciones'] as const,
@@ -66,7 +81,9 @@ export const consultaOcupacion = (fecha: Fecha) => ({
 })
 
 /** Después de un cambio, todo lo que se ve se vuelve a pedir. */
-async function refrescarSiSalio<R extends ResultadoCita | ResultadoAgendar>(resultado: R) {
+async function refrescarSiSalio<R extends ResultadoCita | ResultadoAgendar | ResultadoReagendar>(
+  resultado: R,
+) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
 }
@@ -81,3 +98,7 @@ export const agendar = (datos: unknown) => agendarCita(supabase, datos).then(ref
 
 export const guardarCelular = (pacienteId: string, telefono: string) =>
   guardarTelefono(supabase, pacienteId, telefono).then(refrescarSiSalio)
+
+export const reagendar = (datos: unknown) => reagendarCita(supabase, datos).then(refrescarSiSalio)
+
+export const editar = (datos: unknown) => editarCita(supabase, datos).then(refrescarSiSalio)

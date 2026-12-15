@@ -1,5 +1,6 @@
 import {
   avisosDeCita,
+  estadoAlReagendar,
   coincideBusqueda,
   esFechaValida,
   esHoraValida,
@@ -20,7 +21,7 @@ import {
   type Fecha,
   type Hueco,
 } from '@dental/core'
-import type { OpcionesAgendar } from '@dental/datos'
+import type { CitaAgenda, OpcionesAgendar } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
 import { randomUUID } from 'expo-crypto'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
@@ -48,7 +49,15 @@ import {
 } from '@/componentes/iconos'
 import { Chip, GrupoOpciones, Segmentado } from '@/componentes/opciones'
 import { Esqueleto, MensajeError } from '@/componentes/varios'
-import { agendar, consultaOcupacion, consultaOpciones, consultaPacientes } from '@/lib/consultas'
+import {
+  agendar,
+  consultaDia,
+  consultaOcupacion,
+  consultaOpciones,
+  consultaPacientes,
+  editar,
+  reagendar,
+} from '@/lib/consultas'
 import { colores, fuentes, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
 
 const ZONA = ZONA_LA_PAZ
@@ -65,6 +74,12 @@ const OTRO_TIPO = '__otro'
 const ERROR_TIPO = 'Escribe el tipo de cita o elige uno de la lista.'
 
 type Modo = 'paciente' | 'bloqueo'
+
+/**
+ * De dónde sale el formulario: una cita nueva, una que se reagenda porque el
+ * paciente no puede (0012) o una que se corrige porque se anotó mal (0036).
+ */
+type Origen = { tipo: 'nueva' } | { tipo: 'reagendar' | 'editar'; cita: CitaAgenda }
 
 interface Formulario {
   id: string
@@ -86,7 +101,32 @@ interface Formulario {
   nota: string
 }
 
-function formularioInicial(opciones: OpcionesAgendar, fecha: Fecha): Formulario {
+function formularioInicial(opciones: OpcionesAgendar, fecha: Fecha, origen: Origen): Formulario {
+  const tipoNuevo = { id: randomUUID(), nombre: '' }
+  if (origen.tipo !== 'nueva') {
+    const { cita } = origen
+    const editando = origen.tipo === 'editar'
+    // Al reagendar cuenta la duración acordada, aunque se haya extendido por una llegada tarde.
+    const fin = editando ? cita.fin : (cita.finPrevisto ?? cita.fin)
+    return {
+      // Al editar, la cita es la misma.
+      id: editando ? cita.id : randomUUID(),
+      modo: cita.paciente === null ? 'bloqueo' : 'paciente',
+      pacienteId: null,
+      pacienteNuevo: null,
+      busqueda: '',
+      profesionalId: cita.profesionalId,
+      lugarId: cita.lugarId,
+      tipoCitaId: cita.tipoCitaId ?? '',
+      tipoNuevo,
+      fecha,
+      hora: formatearHora(cita.inicio, ZONA),
+      // Al editar se muestra la hora que tiene; al reagendar, el primer horario libre.
+      horaTocada: editando,
+      duracionMin: Math.round((fin.getTime() - cita.inicio.getTime()) / 60_000),
+      nota: cita.nota ?? '',
+    }
+  }
   const tipo = opciones.tiposCita[0]
   const profesionalId = opciones.profesionalPropia ?? opciones.profesionales[0]?.id ?? ''
   return {
@@ -101,7 +141,7 @@ function formularioInicial(opciones: OpcionesAgendar, fecha: Fecha): Formulario 
     lugarId:
       lugarSugerido(opciones.horarios, profesionalId, fecha, ZONA) ?? opciones.lugares[0]?.id ?? '',
     tipoCitaId: tipo?.id ?? '',
-    tipoNuevo: { id: randomUUID(), nombre: '' },
+    tipoNuevo,
     fecha,
     hora: '10:00',
     horaTocada: false,
@@ -128,16 +168,47 @@ const horaCompleta = (hora: string) => (/^\d:\d{2}$/.test(hora) ? `0${hora}` : h
  * Postgres: si pasa, se muestra con quién choca.
  */
 export default function Agendar() {
-  const { fecha } = useLocalSearchParams<{ fecha?: string }>()
+  const params = useLocalSearchParams<{
+    fecha?: string
+    /** Reagendar o editar la cita `cita`, del día `dia` (desde su detalle). */
+    accion?: 'reagendar' | 'editar'
+    cita?: string
+    dia?: string
+  }>()
   const opciones = useQuery(consultaOpciones())
-  const fechaInicial = fecha && esFechaValida(fecha) ? fecha : fechaEnZona(new Date(), ZONA)
+  const hoy = fechaEnZona(new Date(), ZONA)
+  const diaCita = params.dia && esFechaValida(params.dia) ? params.dia : hoy
+  // La cita sale de la agenda del día, que ya se leyó para abrir su detalle.
+  const dia = useQuery({ ...consultaDia(diaCita), enabled: params.cita !== undefined })
+  const cita = dia.data?.find((c) => c.id === params.cita)
 
-  if (!opciones.data) {
+  const origen: Origen | null =
+    params.cita === undefined
+      ? { tipo: 'nueva' }
+      : cita && (params.accion === 'reagendar' || params.accion === 'editar')
+        ? { tipo: params.accion, cita }
+        : null
+  const fechaInicial =
+    origen?.tipo === 'editar'
+      ? diaCita
+      : origen?.tipo === 'reagendar'
+        ? // Empieza en el día de la cita, o en hoy si ese día ya pasó.
+          diaCita < hoy
+          ? hoy
+          : diaCita
+        : params.fecha && esFechaValida(params.fecha)
+          ? params.fecha
+          : hoy
+  const noEncontrada = params.cita !== undefined && dia.isSuccess && !cita
+
+  if (!opciones.data || !origen) {
     return (
       <View style={estilos.cargando}>
-        {opciones.isError ? (
+        {opciones.isError || dia.isError || noEncontrada ? (
           <MensajeError>
-            No pudimos leer los datos para agendar. Revisa tu conexión y vuelve a intentarlo.
+            {noEncontrada
+              ? 'No encontramos esa cita. Vuelve a la agenda y ábrela otra vez.'
+              : 'No pudimos leer los datos para agendar. Revisa tu conexión y vuelve a intentarlo.'}
           </MensajeError>
         ) : (
           <>
@@ -149,17 +220,21 @@ export default function Agendar() {
       </View>
     )
   }
-  return <FormularioCita opciones={opciones.data} fechaInicial={fechaInicial} />
+  return <FormularioCita opciones={opciones.data} fechaInicial={fechaInicial} origen={origen} />
 }
 
 function FormularioCita({
   opciones,
   fechaInicial,
+  origen,
 }: {
   opciones: OpcionesAgendar
   fechaInicial: Fecha
+  origen: Origen
 }) {
-  const [form, setForm] = useState(() => formularioInicial(opciones, fechaInicial))
+  const [form, setForm] = useState(() => formularioInicial(opciones, fechaInicial, origen))
+  // Al reagendar o editar, el paciente es el de la cita.
+  const citaOrigen = origen.tipo === 'nueva' ? null : origen.cita
   const [error, setError] = useState<string | null>(null)
   const [errorTipo, setErrorTipo] = useState(false)
   const [guardando, setGuardando] = useState(false)
@@ -168,13 +243,17 @@ function FormularioCita({
   const altoEncabezado = useHeaderHeight()
 
   // La lista de pacientes es la misma de la pestaña Pacientes: si ya se leyó, no se pide otra vez.
-  const pacientes = useQuery({ ...consultaPacientes(), enabled: form.modo === 'paciente' })
+  const pacientes = useQuery({
+    ...consultaPacientes(),
+    enabled: form.modo === 'paciente' && !citaOrigen,
+  })
   // Citas del día elegido (de todas las profesionales), para huecos y avisos.
   const ocupacion = useQuery(consultaOcupacion(form.fecha))
   // Sin la ocupación se puede agendar igual; Postgres sigue impidiendo los choques.
+  // Al reagendar o editar, el horario de la cita misma queda libre: no cuenta.
   const citasDelDia = useMemo(
-    () => ocupacion.data ?? (ocupacion.isError ? [] : null),
-    [ocupacion.data, ocupacion.isError],
+    () => ocupacion.data?.filter((c) => c.id !== citaOrigen?.id) ?? (ocupacion.isError ? [] : null),
+    [ocupacion.data, ocupacion.isError, citaOrigen?.id],
   )
 
   // Al cambiar algo, el aviso anterior ya no aplica.
@@ -238,7 +317,7 @@ function FormularioCita({
   const fin = inicio && new Date(inicio.getTime() + form.duracionMin * 60_000)
 
   // Avisos que no bloquean (0004 y 0013). En un bloqueo no aplican.
-  const avisos =
+  const avisosTodos =
     form.modo !== 'paciente' || !citasDelDia || !inicio || !fin
       ? []
       : avisosDeCita(
@@ -252,6 +331,9 @@ function FormularioCita({
             ahora: new Date(),
           },
         )
+  // Al reagendar, una hora pasada no es un aviso sino un error (se valida al guardar).
+  const avisos =
+    origen.tipo === 'reagendar' ? avisosTodos.filter((a) => a.tipo !== 'en_el_pasado') : avisosTodos
 
   /**
    * El tipo que se guarda. Si escribió en «Otro…» uno que ya existe
@@ -279,6 +361,38 @@ function FormularioCita({
       campoTipoNuevo.current?.focus()
       return
     }
+    const datos = {
+      profesionalId: form.profesionalId,
+      lugarId: lugarFinal,
+      ...tipo,
+      fecha: form.fecha,
+      hora: horaCompleta(horaFinal),
+      duracionMin: form.duracionMin,
+      nota: form.nota,
+    }
+
+    if (origen.tipo !== 'nueva') {
+      if (origen.tipo === 'reagendar' && inicio && inicio <= new Date()) {
+        setError('Elige un horario que todavía no haya pasado.')
+        return
+      }
+      setGuardando(true)
+      const resultado =
+        origen.tipo === 'editar'
+          ? await editar({ id: origen.cita.id, ...datos })
+          : await reagendar({ citaOriginalId: origen.cita.id, id: form.id, ...datos })
+      setGuardando(false)
+      if (!resultado.ok) {
+        setError(resultado.error)
+        return
+      }
+      // Vuelve a la agenda en el día de la cita y abre su detalle: después de
+      // reagendar, lo siguiente es enviarle el recordatorio con la hora nueva.
+      router.dismissTo({ pathname: '/', params: { fecha: resultado.fecha } })
+      router.push({ pathname: '/cita/[id]', params: { id: resultado.id, fecha: resultado.fecha } })
+      return
+    }
+
     const paciente =
       form.modo === 'bloqueo'
         ? { tipo: 'bloqueo' as const }
@@ -293,17 +407,7 @@ function FormularioCita({
     }
 
     setGuardando(true)
-    const resultado = await agendar({
-      id: form.id,
-      paciente,
-      profesionalId: form.profesionalId,
-      lugarId: lugarFinal,
-      ...tipo,
-      fecha: form.fecha,
-      hora: horaCompleta(horaFinal),
-      duracionMin: form.duracionMin,
-      nota: form.nota,
-    })
+    const resultado = await agendar({ id: form.id, paciente, ...datos })
     setGuardando(false)
     if (!resultado.ok) {
       setError(resultado.error)
@@ -314,7 +418,36 @@ function FormularioCita({
   }
 
   const esBloqueo = form.modo === 'bloqueo'
-  const textoGuardar = esBloqueo ? 'Guardar bloqueo' : `Agendar${avisos.length > 0 ? ' igual' : ''}`
+  const igual = avisos.length > 0 ? ' igual' : ''
+  const textoGuardar =
+    origen.tipo === 'editar'
+      ? avisos.length > 0
+        ? 'Guardar igual'
+        : 'Guardar cambios'
+      : origen.tipo === 'reagendar'
+        ? `Reagendar${igual}`
+        : esBloqueo
+          ? 'Guardar bloqueo'
+          : `Agendar${igual}`
+  const titulo =
+    origen.tipo === 'editar'
+      ? esBloqueo
+        ? 'Editar bloqueo'
+        : 'Editar cita'
+      : origen.tipo === 'reagendar'
+        ? 'Reagendar'
+        : esBloqueo
+          ? 'Nuevo bloqueo'
+          : 'Nueva cita'
+  const descripcion = !citaOrigen
+    ? esBloqueo
+      ? 'Un tiempo en que no atiendes: un trámite, la clínica, un viaje.'
+      : 'Si el horario choca con otra cita, te avisamos al guardar.'
+    : origen.tipo === 'reagendar'
+      ? `La cita del ${formatearDiaLargo(fechaEnZona(citaOrigen.inicio, ZONA)).toLowerCase()} a las ${formatearHora(citaOrigen.inicio, ZONA)} queda ${estadoAlReagendar(citaOrigen, new Date()) === 'cancelada' ? 'cancelada' : 'como «No asistió»'}.`
+      : esBloqueo
+        ? 'Corrige la fecha, la hora o el motivo.'
+        : 'Corrige la fecha, la hora u otro dato. Si cambias la hora, vuelve a enviarle el recordatorio.'
 
   return (
     // Con edge-to-edge, Android no achica la ventana: el teclado tapa el pie. "padding" con
@@ -324,24 +457,35 @@ function FormularioCita({
       keyboardVerticalOffset={altoEncabezado}
       style={{ flex: 1 }}
     >
-      <Stack.Screen options={{ title: esBloqueo ? 'Nuevo bloqueo' : 'Nueva cita' }} />
+      <Stack.Screen options={{ title: titulo }} />
       <ScrollView contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
-        <Segmentado
-          etiqueta="Qué vas a agendar"
-          valor={form.modo}
-          onCambiar={(modo) => cambiar({ modo })}
-          opciones={[
-            { valor: 'paciente', texto: 'Cita con paciente' },
-            { valor: 'bloqueo', texto: 'Bloqueo' },
-          ]}
-        />
-        <Text style={estilos.secundario}>
-          {esBloqueo
-            ? 'Un tiempo en que no atiendes: un trámite, la clínica, un viaje.'
-            : 'Si el horario choca con otra cita, te avisamos al guardar.'}
-        </Text>
+        {citaOrigen ? (
+          // Al reagendar o editar, el paciente es el de la cita: no se cambia.
+          <View style={{ gap: 4 }}>
+            <Text
+              accessibilityRole="header"
+              style={[tipografia.tituloHoja, { color: colores.texto }]}
+            >
+              {citaOrigen.paciente ?? citaOrigen.nota ?? 'Bloqueo'}
+            </Text>
+            <Text style={estilos.secundario}>{descripcion}</Text>
+          </View>
+        ) : (
+          <>
+            <Segmentado
+              etiqueta="Qué vas a agendar"
+              valor={form.modo}
+              onCambiar={(modo) => cambiar({ modo })}
+              opciones={[
+                { valor: 'paciente', texto: 'Cita con paciente' },
+                { valor: 'bloqueo', texto: 'Bloqueo' },
+              ]}
+            />
+            <Text style={estilos.secundario}>{descripcion}</Text>
+          </>
+        )}
 
-        {!esBloqueo && (
+        {!esBloqueo && !citaOrigen && (
           <View style={estilos.grupo}>
             {pacienteElegido || form.pacienteNuevo ? (
               <View style={{ gap: 6 }}>
@@ -621,7 +765,12 @@ function FormularioCita({
             <View style={{ flex: 1, gap: 4 }}>
               {avisos.map((a, i) => (
                 <Text key={i} style={[tipografia.chico, { color: colores.aviso }]}>
-                  {textoDelAviso(a, { lugar: nombreLugar, lugarId: lugarFinal, margenTrasladoMin })}
+                  {textoDelAviso(a, {
+                    lugar: nombreLugar,
+                    lugarId: lugarFinal,
+                    margenTrasladoMin,
+                    editando: origen.tipo === 'editar',
+                  })}
                 </Text>
               ))}
             </View>

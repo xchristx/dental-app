@@ -1,7 +1,7 @@
 # 0039: Agendar desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. Reagendar y editar se suman en la [0040](0040-reagendar-y-editar-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0037](0037-app-android-primera-version.md). Agendar y guardar el celular del paciente ya no son solo de la web.
 
 ## Contexto
