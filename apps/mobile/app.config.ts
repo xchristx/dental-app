@@ -1,0 +1,43 @@
+import type { ExpoConfig } from 'expo/config'
+
+// App Android de Sifel (decisión 0037). La primera versión se conecta a la
+// demo; las variables EXPO_PUBLIC_* las pone EAS según el perfil (eas.json).
+const config: ExpoConfig = {
+  name: 'Sifel',
+  slug: 'sifel',
+  scheme: 'sifel',
+  version: '1.0.0',
+  orientation: 'portrait',
+  icon: './assets/icono.png',
+  userInterfaceStyle: 'light',
+  backgroundColor: '#f7f6f3',
+  android: {
+    // Permanente: Play no deja cambiarlo después de la primera subida.
+    package: 'com.chrisreactdev.sifel',
+    adaptiveIcon: {
+      // El ícono "maskable" de la web: el diente queda dentro de la zona segura.
+      foregroundImage: './assets/icono.png',
+      backgroundColor: '#111111',
+    },
+    predictiveBackGestureEnabled: false,
+    // La app solo usa internet. Expo agrega estos por defecto; sin ellos, la
+    // ficha de Play no pide permisos y "Seguridad de los datos" es más simple.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.VIBRATE',
+    ],
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    [
+      'expo-splash-screen',
+      { image: './assets/icono.png', imageWidth: 200, backgroundColor: '#111111' },
+    ],
+  ],
+  experiments: { typedRoutes: true },
+}
+
+export default config

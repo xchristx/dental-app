@@ -1,7 +1,7 @@
 # 0001: Stack y estructura del proyecto
 
 - **Fecha:** 2026-11-19
-- **Estado:** aceptada. La región (São Paulo) está reemplazada por la [0011](0011-produccion-en-plan-gratis.md). Next.js está reemplazado por Vite, con la web como SPA, en la [0017](0017-spa-con-vite.md).
+- **Estado:** aceptada. La región (São Paulo) está reemplazada por la [0011](0011-produccion-en-plan-gratis.md). Next.js está reemplazado por Vite, con la web como SPA, en la [0017](0017-spa-con-vite.md). La primera versión de la app Android sale sin PowerSync, en línea, según la [0037](0037-app-android-primera-version.md).
 
 ## Contexto
 
