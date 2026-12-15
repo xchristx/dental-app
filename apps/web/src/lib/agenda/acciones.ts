@@ -1,33 +1,20 @@
 import { refrescar } from '@/lib/consultas'
+import { esHoraValida, fechaEnZona, finSiSeAtiendeCompleta, instanteLocal } from '@dental/core'
 import {
-  EditarCita,
-  EstadoCita,
-  ReagendarCita,
-  puedeEditar,
-  estadoAlReagendar,
-  esHoraValida,
-  fechaEnZona,
-  finSiSeAtiendeCompleta,
-  instanteLocal,
-  rangoDeLaCita,
-  type Fecha,
-} from '@dental/core'
-import {
-  DATO_QUE_YA_NO_EXISTE,
   ERROR_GENERICO,
   NO_ENCONTRADA,
-  SIN_AGENDA,
   agendarCita as agendarCitaEn,
+  editarCita as editarCitaEn,
+  reagendarCita as reagendarCitaEn,
   cambiarEstadoCita as cambiarEstadoCitaEn,
   describirChoque,
   guardarTelefono as guardarTelefonoEn,
   leerCita,
   marcarRecordatorioEnviado as marcarRecordatorioEnviadoEn,
   ocupacionDelDia as ocupacionDelDiaEn,
-  organizacionDelUsuario,
   pacientesParaAgendar as pacientesParaAgendarEn,
-  tipoDeLaCita,
   type ResultadoAgendar,
+  type ResultadoReagendar,
   type ResultadoCita,
 } from '@dental/datos'
 import { supabase } from '@/lib/supabase/cliente'
@@ -154,144 +141,26 @@ export async function guardarTelefono(
 }
 
 // ---------------------------------------------------------------------------
-// Reagendar (0005 y 0012)
+// Reagendar (0005 y 0012) y editar (0036)
 // ---------------------------------------------------------------------------
 
-export type ResultadoReagendar =
-  { ok: true; fecha: Fecha; id: string } | { ok: false; error: string }
+export type { ResultadoReagendar } from '@dental/datos'
 
 /**
  * Crea la cita nueva y deja la original cancelada o como "no asistió", en una
- * sola transacción de Postgres (reagendar_cita). El paciente es el de la original.
+ * sola transacción de Postgres (reagendar_cita).
  */
 export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar> {
-  const validacion = ReagendarCita.safeParse(datos)
-  if (!validacion.success) {
-    return { ok: false, error: validacion.error.issues[0]?.message ?? 'Revisa los datos.' }
-  }
-  const nueva = validacion.data
-  const original = await leerCita(supabase, nueva.citaOriginalId)
-  if (!original) return NO_ENCONTRADA
-
-  const estadoOriginal = estadoAlReagendar(
-    { estado: EstadoCita.parse(original.estado), inicio: new Date(original.inicio) },
-    new Date(),
-  )
-  const { inicio, fin } = rangoDeLaCita(nueva, ZONA)
-  // Reagendar a una hora que ya pasó no tiene sentido (0013).
-  if (inicio <= new Date()) {
-    return { ok: false, error: 'Elige un horario que todavía no haya pasado.' }
-  }
-
-  let tipoCitaId = nueva.tipoCitaId
-  if (nueva.tipoNuevo) {
-    const organizacion = await organizacionDelUsuario(supabase)
-    if (!organizacion) return { ok: false, error: SIN_AGENDA }
-    const tipo = await tipoDeLaCita(supabase, organizacion, nueva)
-    if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
-    tipoCitaId = tipo
-  }
-
-  const { error } = await supabase.rpc('reagendar_cita', {
-    p_original: nueva.citaOriginalId,
-    p_estado_original: estadoOriginal,
-    p_id: nueva.id,
-    p_profesional: nueva.profesionalId,
-    p_lugar: nueva.lugarId,
-    p_inicio: inicio.toISOString(),
-    p_fin: fin.toISOString(),
-    p_tipo_cita: tipoCitaId ?? undefined,
-    p_nota: nueva.nota ?? undefined,
-  })
-
-  if (error) {
-    switch (error.code) {
-      case '23P01':
-        return {
-          ok: false,
-          error: await describirChoque(supabase, error.message, nueva, inicio, fin, original.id),
-        }
-      case 'RE002':
-        return { ok: false, error: 'Esta cita ya se reagendó. Recarga la página.' }
-      case 'RE001':
-        return { ok: false, error: 'Esta cita no se puede reagendar.' }
-      case 'P0002':
-        return NO_ENCONTRADA
-      case '23503':
-        return { ok: false, error: DATO_QUE_YA_NO_EXISTE }
-      default:
-        console.error(`[reagendar] código=${error.code}: ${error.message}`)
-        return { ok: false, error: ERROR_GENERICO }
-    }
-  }
-
-  refrescar()
-  return { ok: true, fecha: nueva.fecha, id: nueva.id }
+  const resultado = await reagendarCitaEn(supabase, datos)
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
-// ---------------------------------------------------------------------------
-// Editar (0036)
-// ---------------------------------------------------------------------------
-
-const NO_SE_EDITA = 'Esta cita ya no se puede cambiar. Si hace falta, reagéndala.'
-
-/**
- * Corrige una cita agendada o confirmada: fecha, hora, duración, lugar,
- * profesional, tipo y nota. La cita es la misma (no queda historial). Si cambia
- * la hora, Postgres borra el recordatorio enviado y la confirmación.
- */
+/** Corrige una cita agendada o confirmada (0036). */
 export async function editarCita(datos: unknown): Promise<ResultadoReagendar> {
-  const validacion = EditarCita.safeParse(datos)
-  if (!validacion.success) {
-    return { ok: false, error: validacion.error.issues[0]?.message ?? 'Revisa los datos.' }
-  }
-  const cambios = validacion.data
-  const cita = await leerCita(supabase, cambios.id)
-  if (!cita) return NO_ENCONTRADA
-  if (!puedeEditar(EstadoCita.parse(cita.estado))) return { ok: false, error: NO_SE_EDITA }
-
-  const esBloqueo = cita.paciente_id === null
-  let tipoCitaId: string | null = null
-  if (!esBloqueo) {
-    const organizacion = await organizacionDelUsuario(supabase)
-    if (!organizacion) return { ok: false, error: SIN_AGENDA }
-    const tipo = await tipoDeLaCita(supabase, organizacion, cambios)
-    if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
-    tipoCitaId = tipo
-  }
-
-  const { inicio, fin } = rangoDeLaCita(cambios, ZONA)
-  const { error } = await supabase
-    .from('citas')
-    .update({
-      profesional_id: cambios.profesionalId,
-      lugar_id: cambios.lugarId,
-      tipo_cita_id: tipoCitaId,
-      nota: cambios.nota,
-      inicio: inicio.toISOString(),
-      fin: fin.toISOString(),
-    })
-    .eq('id', cambios.id)
-
-  if (error) {
-    switch (error.code) {
-      case '23P01':
-        return {
-          ok: false,
-          error: await describirChoque(supabase, error.message, cambios, inicio, fin, cambios.id),
-        }
-      case 'RT012':
-        return { ok: false, error: NO_SE_EDITA }
-      case '23503':
-        return { ok: false, error: DATO_QUE_YA_NO_EXISTE }
-      default:
-        console.error(`[editar] código=${error.code}: ${error.message}`)
-        return { ok: false, error: ERROR_GENERICO }
-    }
-  }
-
-  refrescar()
-  return { ok: true, fecha: cambios.fecha, id: cambios.id }
+  const resultado = await editarCitaEn(supabase, datos)
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
 /** La lista de pacientes para buscar al agendar (se pide al abrir el formulario). */
