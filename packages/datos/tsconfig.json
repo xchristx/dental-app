@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Corre en el navegador y en React Native: los dos tienen console y fetch.
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src"]
+}
