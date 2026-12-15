@@ -2,181 +2,50 @@ import { refrescar } from '@/lib/consultas'
 import {
   EditarCita,
   EstadoCita,
-  NuevaCita,
   ReagendarCita,
   puedeEditar,
-  esFechaValida,
   estadoAlReagendar,
   esHoraValida,
   fechaEnZona,
-  inicioDelDia,
   finSiSeAtiendeCompleta,
   instanteLocal,
   rangoDeLaCita,
-  sumarDias,
-  telefonoParaWhatsApp,
   type Fecha,
 } from '@dental/core'
 import {
+  DATO_QUE_YA_NO_EXISTE,
   ERROR_GENERICO,
-  ES_UUID,
   NO_ENCONTRADA,
+  SIN_AGENDA,
+  agendarCita as agendarCitaEn,
   cambiarEstadoCita as cambiarEstadoCitaEn,
   describirChoque,
+  guardarTelefono as guardarTelefonoEn,
   leerCita,
   marcarRecordatorioEnviado as marcarRecordatorioEnviadoEn,
+  ocupacionDelDia as ocupacionDelDiaEn,
+  organizacionDelUsuario,
+  pacientesParaAgendar as pacientesParaAgendarEn,
+  tipoDeLaCita,
+  type ResultadoAgendar,
   type ResultadoCita,
-  type Supabase,
 } from '@dental/datos'
 import { supabase } from '@/lib/supabase/cliente'
 import { ZONA } from './zona'
 
-export type ResultadoAgendar = { ok: true; fecha: Fecha } | { ok: false; error: string }
-
-/** Una cita del día, lista para mandar al navegador (fechas como texto ISO). */
-export interface CitaDelDia {
-  id: string
-  profesionalId: string
-  lugarId: string
-  inicio: string
-  fin: string
-  estado: EstadoCita
-}
+export type { CitaDelDia, ResultadoAgendar, PacienteParaAgendar } from '@dental/datos'
 
 /**
  * Citas de un día, de todas las profesionales, para calcular huecos libres y
  * avisos en el formulario (0004). Se pide al cambiar la fecha.
  */
-export async function ocupacionDelDia(fecha: string): Promise<CitaDelDia[]> {
-  if (!esFechaValida(fecha)) return []
-  const { data, error } = await supabase
-    .from('citas')
-    .select('id, profesional_id, lugar_id, inicio, fin, estado')
-    .is('deleted_at', null)
-    .lt('inicio', inicioDelDia(sumarDias(fecha, 1), ZONA).toISOString())
-    .gt('fin', inicioDelDia(fecha, ZONA).toISOString())
-  if (error) throw new Error(`No se pudieron leer las citas del día: ${error.message}`)
-
-  return data.map((c) => ({
-    id: c.id,
-    profesionalId: c.profesional_id,
-    lugarId: c.lugar_id,
-    inicio: c.inicio,
-    fin: c.fin,
-    estado: EstadoCita.parse(c.estado),
-  }))
-}
+export const ocupacionDelDia = (fecha: string) => ocupacionDelDiaEn(supabase, fecha)
 
 export async function agendarCita(datos: unknown): Promise<ResultadoAgendar> {
-  const validacion = NuevaCita.safeParse(datos)
-  if (!validacion.success) {
-    return { ok: false, error: validacion.error.issues[0]?.message ?? 'Revisa los datos.' }
-  }
-  const cita = validacion.data
-
-  const organizacion = await organizacionDelUsuario(supabase)
-  if (!organizacion) return { ok: false, error: 'Tu usuario no tiene acceso a ninguna agenda.' }
-
-  let pacienteId: string | null = null
-  if (cita.paciente.tipo === 'existente') pacienteId = cita.paciente.id
-  if (cita.paciente.tipo === 'nuevo') {
-    // Con el id del cliente, reintentar no duplica al paciente (0003).
-    const { error } = await supabase.from('pacientes').upsert(
-      {
-        id: cita.paciente.id,
-        organization_id: organizacion,
-        nombre: cita.paciente.nombre,
-        telefono: cita.paciente.telefono,
-      },
-      { onConflict: 'id', ignoreDuplicates: true },
-    )
-    if (error) {
-      console.error(`[agendar] paciente código=${error.code}: ${error.message}`)
-      return { ok: false, error: ERROR_GENERICO }
-    }
-    pacienteId = cita.paciente.id
-  }
-
-  const { inicio, fin } = rangoDeLaCita(cita, ZONA)
-  const esBloqueo = cita.paciente.tipo === 'bloqueo'
-  const tipoCitaId = esBloqueo ? null : await tipoDeLaCita(organizacion, cita)
-  if (tipoCitaId === undefined) return { ok: false, error: ERROR_GENERICO }
-
-  const { error } = await supabase.from('citas').insert({
-    id: cita.id,
-    organization_id: organizacion,
-    profesional_id: cita.profesionalId,
-    lugar_id: cita.lugarId,
-    paciente_id: pacienteId,
-    tipo_cita_id: tipoCitaId,
-    nota: cita.nota,
-    inicio: inicio.toISOString(),
-    fin: fin.toISOString(),
-  })
-
-  if (error) {
-    // La cita ya se había guardado (por ejemplo, se tocó dos veces): no es un error.
-    const yaExistia = error.code === '23505' && error.message.includes('citas_pkey')
-    if (!yaExistia) {
-      if (error.code === '23P01') {
-        return {
-          ok: false,
-          error: await describirChoque(supabase, error.message, cita, inicio, fin),
-        }
-      }
-      if (error.code === '23503') {
-        return {
-          ok: false,
-          error: 'Algún dato ya no existe. Recarga la página e inténtalo de nuevo.',
-        }
-      }
-      console.error(`[agendar] cita código=${error.code}: ${error.message}`)
-      return { ok: false, error: ERROR_GENERICO }
-    }
-  }
-
+  const resultado = await agendarCitaEn(supabase, datos)
   // La agenda se vuelve a leer con la cita nueva.
-  refrescar()
-  return { ok: true, fecha: cita.fecha }
-}
-
-async function organizacionDelUsuario(supabase: Supabase): Promise<string | null> {
-  const { data } = await supabase.rpc('org_ids_del_usuario')
-  return Array.isArray(data) && typeof data[0] === 'string' ? data[0] : null
-}
-
-/**
- * El id del tipo de la cita. Si escribió uno nuevo en «Otro…» (0035), se
- * agrega al catálogo con la duración de esta cita y queda en la lista.
- * undefined si no se pudo guardar.
- */
-async function tipoDeLaCita(
-  organizacion: string,
-  cita: Pick<NuevaCita, 'tipoCitaId' | 'tipoNuevo' | 'duracionMin'>,
-): Promise<string | null | undefined> {
-  if (!cita.tipoNuevo) return cita.tipoCitaId
-  const { id, nombre } = cita.tipoNuevo
-  // Con el id del cliente, reintentar no lo duplica (0003).
-  const { error } = await supabase
-    .from('tipos_cita')
-    .upsert(
-      { id, organization_id: organizacion, nombre, duracion_min: cita.duracionMin },
-      { onConflict: 'id', ignoreDuplicates: true },
-    )
-  if (!error) return id
-  // Ya hay uno con ese nombre (por ejemplo, lo creó otra pestaña): se usa ese.
-  if (error.code === '23505') {
-    const { data } = await supabase
-      .from('tipos_cita')
-      .select('id')
-      .is('deleted_at', null)
-      .ilike('nombre', nombre.replace(/[\\%_]/g, '\\$&'))
-      .limit(1)
-      .maybeSingle()
-    if (data) return data.id
-  }
-  console.error(`[tipo de cita] código=${error.code}: ${error.message}`)
-  return undefined
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
 // ---------------------------------------------------------------------------
@@ -279,26 +148,9 @@ export async function guardarTelefono(
   pacienteId: string,
   telefono: string,
 ): Promise<ResultadoCita> {
-  if (!ES_UUID.test(pacienteId)) return NO_ENCONTRADA
-  const limpio = telefono.trim()
-  if (!telefonoParaWhatsApp(limpio)) {
-    return {
-      ok: false,
-      error: 'Ese número no parece un celular. Escríbelo con 8 dígitos, por ejemplo 71234567.',
-    }
-  }
-  const { data, error } = await supabase
-    .from('pacientes')
-    .update({ telefono: limpio })
-    .eq('id', pacienteId)
-    .select('id')
-  if (error) {
-    console.error(`[telefono] código=${error.code}: ${error.message}`)
-    return { ok: false, error: ERROR_GENERICO }
-  }
-  if (!data?.length) return NO_ENCONTRADA
-  refrescar()
-  return { ok: true }
+  const resultado = await guardarTelefonoEn(supabase, pacienteId, telefono)
+  if (resultado.ok) refrescar()
+  return resultado
 }
 
 // ---------------------------------------------------------------------------
@@ -334,8 +186,8 @@ export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar>
   let tipoCitaId = nueva.tipoCitaId
   if (nueva.tipoNuevo) {
     const organizacion = await organizacionDelUsuario(supabase)
-    if (!organizacion) return { ok: false, error: 'Tu usuario no tiene acceso a ninguna agenda.' }
-    const tipo = await tipoDeLaCita(organizacion, nueva)
+    if (!organizacion) return { ok: false, error: SIN_AGENDA }
+    const tipo = await tipoDeLaCita(supabase, organizacion, nueva)
     if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
     tipoCitaId = tipo
   }
@@ -366,10 +218,7 @@ export async function reagendarCita(datos: unknown): Promise<ResultadoReagendar>
       case 'P0002':
         return NO_ENCONTRADA
       case '23503':
-        return {
-          ok: false,
-          error: 'Algún dato ya no existe. Recarga la página e inténtalo de nuevo.',
-        }
+        return { ok: false, error: DATO_QUE_YA_NO_EXISTE }
       default:
         console.error(`[reagendar] código=${error.code}: ${error.message}`)
         return { ok: false, error: ERROR_GENERICO }
@@ -405,8 +254,8 @@ export async function editarCita(datos: unknown): Promise<ResultadoReagendar> {
   let tipoCitaId: string | null = null
   if (!esBloqueo) {
     const organizacion = await organizacionDelUsuario(supabase)
-    if (!organizacion) return { ok: false, error: 'Tu usuario no tiene acceso a ninguna agenda.' }
-    const tipo = await tipoDeLaCita(organizacion, cambios)
+    if (!organizacion) return { ok: false, error: SIN_AGENDA }
+    const tipo = await tipoDeLaCita(supabase, organizacion, cambios)
     if (tipo === undefined) return { ok: false, error: ERROR_GENERICO }
     tipoCitaId = tipo
   }
@@ -434,10 +283,7 @@ export async function editarCita(datos: unknown): Promise<ResultadoReagendar> {
       case 'RT012':
         return { ok: false, error: NO_SE_EDITA }
       case '23503':
-        return {
-          ok: false,
-          error: 'Algún dato ya no existe. Recarga la página e inténtalo de nuevo.',
-        }
+        return { ok: false, error: DATO_QUE_YA_NO_EXISTE }
       default:
         console.error(`[editar] código=${error.code}: ${error.message}`)
         return { ok: false, error: ERROR_GENERICO }
@@ -448,25 +294,5 @@ export async function editarCita(datos: unknown): Promise<ResultadoReagendar> {
   return { ok: true, fecha: cambios.fecha, id: cambios.id }
 }
 
-// ---------------------------------------------------------------------------
-// Pacientes para el formulario de "Agendar"
-// ---------------------------------------------------------------------------
-
-export interface PacienteParaAgendar {
-  id: string
-  nombre: string
-}
-
-/**
- * La lista de pacientes para buscar al agendar. Se pide al abrir el
- * formulario y no con cada semana de la agenda: es la lista que más crece.
- */
-export async function pacientesParaAgendar(): Promise<PacienteParaAgendar[]> {
-  const { data, error } = await supabase
-    .from('pacientes')
-    .select('id, nombre')
-    .is('deleted_at', null)
-    .order('nombre')
-  if (error) throw new Error(`No se pudieron leer los pacientes: ${error.message}`)
-  return data
-}
+/** La lista de pacientes para buscar al agendar (se pide al abrir el formulario). */
+export const pacientesParaAgendar = () => pacientesParaAgendarEn(supabase)
