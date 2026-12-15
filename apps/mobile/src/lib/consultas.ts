@@ -1,0 +1,55 @@
+import {
+  cambiarEstadoCita,
+  citasDelDia,
+  fichaDePaciente,
+  listaDePacientes,
+  marcarRecordatorioEnviado,
+  type ResultadoCita,
+} from '@dental/datos'
+import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
+import { AppState } from 'react-native'
+import type { Fecha } from '@dental/core'
+import { supabase } from './supabase'
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Como en la web: lo ya leído se muestra al instante y se refresca atrás.
+      staleTime: 30_000,
+      retry: 1,
+    },
+  },
+})
+
+// En React Native no hay "foco de ventana": volver a la app cuenta como foco,
+// para que la agenda se refresque si cambió algo desde la web.
+AppState.addEventListener('change', (estado) => focusManager.setFocused(estado === 'active'))
+// Sin un detector de red, TanStack asume que siempre hay conexión.
+onlineManager.setOnline(true)
+
+export const consultaDia = (fecha: Fecha) => ({
+  queryKey: ['dia', fecha] as const,
+  queryFn: () => citasDelDia(supabase, fecha),
+})
+
+export const consultaPacientes = () => ({
+  queryKey: ['pacientes'] as const,
+  queryFn: () => listaDePacientes(supabase),
+})
+
+export const consultaFicha = (id: string) => ({
+  queryKey: ['paciente', id] as const,
+  queryFn: () => fichaDePaciente(supabase, id),
+})
+
+/** Después de un cambio, todo lo que se ve se vuelve a pedir. */
+async function refrescarSiSalio(resultado: ResultadoCita) {
+  if (resultado.ok) await queryClient.invalidateQueries()
+  return resultado
+}
+
+export const cambiarEstado = (id: string, estado: string) =>
+  cambiarEstadoCita(supabase, id, estado).then(refrescarSiSalio)
+
+export const recordatorioEnviado = (id: string) =>
+  marcarRecordatorioEnviado(supabase, id).then(refrescarSiSalio)
