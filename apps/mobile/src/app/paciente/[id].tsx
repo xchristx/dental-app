@@ -14,6 +14,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
+import { GuardarCelular } from '@/componentes/guardar-celular'
 import { PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
 import { Esqueleto, MensajeError, Monograma } from '@/componentes/varios'
 import { consultaFicha } from '@/lib/consultas'
@@ -63,6 +64,13 @@ export default function Paciente() {
           {llega && <Text style={estilos.secundario}>{textoPuntualidad(llega.llegada)}</Text>}
         </View>
       </View>
+
+      {!p.telefono && (
+        <GuardarCelular
+          pacienteId={p.id}
+          ayuda="Para llamarle o enviarle recordatorios por WhatsApp."
+        />
+      )}
 
       {p.telefono && (
         <View style={estilos.grupo}>

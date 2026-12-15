@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Boton } from '@/componentes/boton'
+import { Campo } from '@/componentes/campo'
 import { MensajeError } from '@/componentes/varios'
 import { ES_DEMO } from '@/lib/config'
 import { entrarComoDemo, entrarConCorreo, type ResultadoEntrar } from '@/lib/sesion'
-import { colores, fuentes, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
+import { colores, MARGEN, tipografia } from '@/tema'
 
 /**
  * Entrar: con la cuenta demo (en la demo) o con correo y contraseña (0007).
@@ -88,25 +89,6 @@ export default function Entrar() {
   )
 }
 
-function Campo({
-  etiqueta,
-  ...props
-}: { etiqueta: string } & React.ComponentProps<typeof TextInput>) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={[tipografia.chico, { fontFamily: fuentes.medio }]}>{etiqueta}</Text>
-      <TextInput
-        accessibilityLabel={etiqueta}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholderTextColor={colores.textoSecundario}
-        style={estilos.campo}
-        {...props}
-      />
-    </View>
-  )
-}
-
 const estilos = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   contenido: { flexGrow: 1, justifyContent: 'center', padding: MARGEN, gap: 32 },
@@ -116,13 +98,4 @@ const estilos = StyleSheet.create({
   bloque: { gap: 12 },
   nota: { ...tipografia.chico, color: colores.textoSecundario },
   separador: { ...tipografia.chico, color: colores.textoSecundario },
-  campo: {
-    ...tipografia.texto,
-    minHeight: TOQUE_MINIMO,
-    borderWidth: 1,
-    borderColor: colores.bordeCampo,
-    borderRadius: radios.campo,
-    backgroundColor: colores.superficie,
-    paddingHorizontal: 12,
-  },
 })

@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
+import { GuardarCelular } from '@/componentes/guardar-celular'
 import {
   ArrowCounterClockwiseIcon,
   CheckIcon,
@@ -188,11 +189,12 @@ export default function DetalleCita() {
             >
               {cita.recordatorioEnviado ? 'Enviar otro recordatorio' : 'Enviar recordatorio'}
             </Boton>
-          ) : (
-            <Text style={estilos.secundario}>
-              Para enviarle un recordatorio por WhatsApp, guarda su celular desde la web.
-            </Text>
-          )}
+          ) : cita.pacienteId ? (
+            <GuardarCelular
+              pacienteId={cita.pacienteId}
+              ayuda="Para enviarle un recordatorio por WhatsApp, guarda su celular."
+            />
+          ) : null}
         </View>
       )}
 

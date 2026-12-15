@@ -1,12 +1,26 @@
-import { fechaEnZona, formatearDiaLargo, sumarDias, ZONA_LA_PAZ, type Fecha } from '@dental/core'
+import {
+  esFechaValida,
+  fechaEnZona,
+  formatearDiaLargo,
+  sumarDias,
+  ZONA_LA_PAZ,
+  type Fecha,
+} from '@dental/core'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BloqueCita } from '@/componentes/bloque-cita'
+import { Boton } from '@/componentes/boton'
+import { BotonIcono } from '@/componentes/boton-icono'
 import { BotonSalir } from '@/componentes/boton-salir'
-import { CalendarDotsIcon, CaretLeftIcon, CaretRightIcon } from '@/componentes/iconos'
+import {
+  CalendarDotsIcon,
+  CalendarPlusIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+} from '@/componentes/iconos'
 import { Esqueleto, MensajeError } from '@/componentes/varios'
 import { consultaDia, queryClient } from '@/lib/consultas'
 import { colores, fuentes, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
@@ -15,8 +29,11 @@ const hoyEnLaPaz = () => fechaEnZona(new Date(), ZONA_LA_PAZ)
 
 /** Agenda del día: la vista del celular (0009), con las citas de todos los lugares. */
 export default function Agenda() {
-  const [fecha, setFecha] = useState<Fecha>(hoyEnLaPaz)
+  // El día va en la ruta (?fecha=…): así, al volver de «Agendar», se ve el día de la cita nueva.
+  const { fecha: fechaPedida } = useLocalSearchParams<{ fecha?: string }>()
   const hoy = hoyEnLaPaz()
+  const fecha: Fecha = fechaPedida && esFechaValida(fechaPedida) ? fechaPedida : hoy
+  const setFecha = (otra: Fecha) => router.setParams({ fecha: otra })
   // Mientras llega otro día, se sigue viendo el anterior (atenuado).
   const dia = useQuery({ ...consultaDia(fecha), placeholderData: keepPreviousData })
   const cargandoOtro = dia.isPlaceholderData
@@ -96,46 +113,26 @@ export default function Agenda() {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
-  )
-}
 
-function BotonIcono({
-  etiqueta,
-  onPress,
-  children,
-}: {
-  etiqueta: string
-  onPress: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={etiqueta}
-      onPress={onPress}
-      style={({ pressed }) => [estilos.botonIcono, pressed && { backgroundColor: colores.muted }]}
-    >
-      {children}
-    </Pressable>
+      {/* Fijo abajo, encima de la barra de pestañas, como en la web en el celular. */}
+      <View style={estilos.agendar}>
+        <Boton
+          onPress={() => router.push({ pathname: '/agendar', params: { fecha } })}
+          icono={(color) => <CalendarPlusIcon color={color} size={20} weight="bold" />}
+        >
+          Agendar
+        </Boton>
+      </View>
+    </SafeAreaView>
   )
 }
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.fondo },
-  contenido: { padding: MARGEN, paddingTop: 8, gap: 16 },
+  contenido: { padding: MARGEN, paddingTop: 8, gap: 16, paddingBottom: 88 },
+  agendar: { position: 'absolute', left: MARGEN, right: MARGEN, bottom: 12 },
   barra: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   flechas: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  botonIcono: {
-    width: TOQUE_MINIMO,
-    height: TOQUE_MINIMO,
-    borderRadius: radios.campo,
-    borderWidth: 1,
-    borderColor: colores.bordeCampo,
-    backgroundColor: colores.superficie,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   hoy: {
     minHeight: TOQUE_MINIMO,
     paddingHorizontal: 16,

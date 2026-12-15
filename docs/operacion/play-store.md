@@ -92,11 +92,12 @@ npx eas-cli@latest build -p android --profile demo
      Sifel es la agenda de una dentista que atiende en varios consultorios.
 
      • Todas tus citas de todos los lugares en un solo día, con un color por lugar.
+     • Agenda una cita o un bloqueo tocando un horario libre. Te avisa si queda poco tiempo para trasladarte o si choca con otra cita.
      • «Llegó», «Confirmó» o «No asistió» en un toque, con la hora real de llegada.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
      • Tus pacientes con búsqueda, su celular y cómo suelen llegar.
 
-     Agendar, la historia clínica con odontograma y los pagos en cuotas están en la versión web, con la misma cuenta.
+     La historia clínica con odontograma y los pagos en cuotas están en la versión web, con la misma cuenta.
 
      Esta versión es una demostración: toca «Entrar como demo» para probarla con pacientes inventados, que vuelven a empezar cada día.
      ```

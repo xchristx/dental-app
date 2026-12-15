@@ -68,6 +68,8 @@ function Navegacion() {
             }}
           />
           <Stack.Screen name="paciente/[id]" options={{ title: 'Paciente' }} />
+          {/* Agendar ocupa toda la pantalla: es un formulario largo y con teclado (0039). */}
+          <Stack.Screen name="agendar" options={{ presentation: 'modal', title: 'Nueva cita' }} />
         </Stack.Protected>
       </Stack>
     </>

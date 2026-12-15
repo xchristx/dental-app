@@ -1,9 +1,14 @@
 import {
+  agendarCita,
   cambiarEstadoCita,
   citasDelDia,
   fichaDePaciente,
+  guardarTelefono,
   listaDePacientes,
   marcarRecordatorioEnviado,
+  ocupacionDelDia,
+  opcionesParaAgendar,
+  type ResultadoAgendar,
   type ResultadoCita,
 } from '@dental/datos'
 import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query'
@@ -42,8 +47,26 @@ export const consultaFicha = (id: string) => ({
   queryFn: () => fichaDePaciente(supabase, id),
 })
 
+/** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
+export const consultaOpciones = () => ({
+  queryKey: ['opciones'] as const,
+  queryFn: () => opcionesParaAgendar(supabase),
+  staleTime: 5 * 60_000,
+})
+
+/** Citas de un día, de todas las profesionales, para los huecos libres y los avisos (0004). */
+export const consultaOcupacion = (fecha: Fecha) => ({
+  queryKey: ['ocupacion', fecha] as const,
+  queryFn: async () =>
+    (await ocupacionDelDia(supabase, fecha)).map((c) => ({
+      ...c,
+      inicio: new Date(c.inicio),
+      fin: new Date(c.fin),
+    })),
+})
+
 /** Después de un cambio, todo lo que se ve se vuelve a pedir. */
-async function refrescarSiSalio(resultado: ResultadoCita) {
+async function refrescarSiSalio<R extends ResultadoCita | ResultadoAgendar>(resultado: R) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
 }
@@ -53,3 +76,8 @@ export const cambiarEstado = (id: string, estado: string) =>
 
 export const recordatorioEnviado = (id: string) =>
   marcarRecordatorioEnviado(supabase, id).then(refrescarSiSalio)
+
+export const agendar = (datos: unknown) => agendarCita(supabase, datos).then(refrescarSiSalio)
+
+export const guardarCelular = (pacienteId: string, telefono: string) =>
+  guardarTelefono(supabase, pacienteId, telefono).then(refrescarSiSalio)
