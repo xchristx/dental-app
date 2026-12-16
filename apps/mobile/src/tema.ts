@@ -74,6 +74,9 @@ export const tipografia = {
   badge: { fontFamily: fuentes.medio, fontSize: 12, lineHeight: 16 },
 } as const
 
+/** Detrás de una hoja abierta: el mismo negro al 20 % de la web (`bg-black/20` en sheet.tsx). */
+export const veloHoja = 'rgba(0, 0, 0, 0.2)'
+
 /** Solo los diálogos y las hojas llevan sombra (docs/diseno.md). */
 export const sombraHoja = {
   boxShadow: '0 8px 24px rgba(0, 0, 0, 0.06)',

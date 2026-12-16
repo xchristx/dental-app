@@ -5,6 +5,7 @@ import {
   ZONA_LA_PAZ,
   calcularIndices,
   esSuperior,
+  examenAlDia,
   estadoOdontograma,
   fechaEnZona,
   formatearFechaNumerica,
@@ -17,11 +18,12 @@ import {
 import type { Codigo, ExamenBucal } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { type ComponentRef, useRef, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Boton } from '@/componentes/boton'
 import { Diente, MuestraRayas } from '@/componentes/diente'
 import { ArrowRightIcon, CheckIcon, NotePencilIcon } from '@/componentes/iconos'
+import { Chip } from '@/componentes/opciones'
 import { Esqueleto, MensajeError } from '@/componentes/varios'
 import { consultaOdontograma } from '@/lib/consultas'
 import { colores, fuentes, radios, TOQUE_MINIMO, tipografia } from '@/tema'
@@ -138,7 +140,8 @@ export function Leyenda() {
 }
 
 interface Vista {
-  pacienteId: string
+  /** Al tocar una pieza o una fila. null en un día anterior, que es solo para mirar. */
+  onElegir: ((piezas: number[]) => void) | null
   porPieza: Map<number, RegistroOdontograma[]>
   rxPorPieza: Map<number, RadiografiaOdontograma[]>
   codigos: Map<string, Codigo>
@@ -193,7 +196,7 @@ export function Grafico(props: Vista) {
 }
 
 function BotonDiente({
-  pacienteId,
+  onElegir,
   pieza,
   lado,
   porPieza,
@@ -231,7 +234,8 @@ function BotonDiente({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={descripcion(pieza, registros, rx, codigos)}
-      onPress={() => abrirPieza(pacienteId, [pieza])}
+      disabled={!onElegir}
+      onPress={() => onElegir?.([pieza])}
       style={({ pressed }) => [estilos.diente, pressed && { backgroundColor: colores.muted }]}
     >
       {superior ? numero : etiquetas}
@@ -242,7 +246,7 @@ function BotonDiente({
 }
 
 /** La tabla de la ficha en papel: por fila, la permanente y su temporal. Filas de 44 px o más. */
-export function Tabla({ pacienteId, porPieza, rxPorPieza, codigos }: Vista) {
+export function Tabla({ onElegir, porPieza, rxPorPieza, codigos }: Vista) {
   // Los textos de una columna (hallazgos o realizados) de las piezas de la fila.
   const columna = (piezas: number[], tipo: TipoCodigo) =>
     piezas.flatMap((p) =>
@@ -298,7 +302,8 @@ export function Tabla({ pacienteId, porPieza, rxPorPieza, codigos }: Vista) {
             key={permanente}
             accessibilityRole="button"
             accessibilityLabel={etiqueta}
-            onPress={() => abrirPieza(pacienteId, piezas)}
+            disabled={!onElegir}
+            onPress={() => onElegir?.(piezas)}
             style={({ pressed }) => [
               estilos.filaTabla,
               i > 0 && estilos.separada,
@@ -355,15 +360,18 @@ export function PlanDeTratamiento({
   pacienteId,
   pendientes,
   codigos,
+  dia,
 }: {
   pacienteId: string
   pendientes: RegistroOdontograma[]
   codigos: Map<string, Codigo>
+  /** Un día anterior: lo que estaba pendiente entonces, sin botones. */
+  dia: string | null
 }) {
   return (
     <View style={estilos.grupo}>
       <Text accessibilityRole="header" style={estilos.subtitulo}>
-        Plan de tratamiento
+        {dia ? `Pendiente al ${formatearFechaNumerica(dia)}` : 'Plan de tratamiento'}
       </Text>
       {pendientes.length === 0 ? (
         <Text style={estilos.secundario}>No hay hallazgos pendientes.</Text>
@@ -386,17 +394,83 @@ export function PlanDeTratamiento({
                   {c.nombre}
                   {r.nota && <Text style={{ color: colores.textoSecundario }}> · {r.nota}</Text>}
                 </Text>
-                <Boton
-                  variante="secundario"
-                  etiqueta={`Marcar ${texto} de la pieza ${r.pieza} como tratado`}
-                  onPress={() => tratarHallazgo(pacienteId, r)}
-                  icono={(color) => <CheckIcon color={color} size={16} weight="bold" />}
-                >
-                  Tratar
-                </Boton>
+                {!dia && (
+                  <Boton
+                    variante="secundario"
+                    etiqueta={`Marcar ${texto} de la pieza ${r.pieza} como tratado`}
+                    onPress={() => tratarHallazgo(pacienteId, r)}
+                    icono={(color) => <CheckIcon color={color} size={16} weight="bold" />}
+                  >
+                    Tratar
+                  </Boton>
+                )}
               </View>
             )
           })}
+        </View>
+      )}
+    </View>
+  )
+}
+
+/**
+ * Ver la boca como estaba un día con registros, del odontograma inicial a hoy
+ * (0047). Sin control deslizante nativo: cada día es una opción
+ * que se toca, como en «Agendar» (0039), y la fila se desliza de lado.
+ */
+export function LineaDeTiempo({
+  fechas,
+  dia,
+  onCambiar,
+}: {
+  /** Los días con registros, del más viejo al más nuevo. */
+  fechas: string[]
+  /** El día elegido, o null si es hoy. */
+  dia: string | null
+  onCambiar: (dia: string | null) => void
+}) {
+  const fila = useRef<ComponentRef<typeof ScrollView>>(null)
+  const ultima = fechas.length - 1
+  const etiqueta = (i: number) => {
+    const fecha = formatearFechaNumerica(fechas[i] ?? '')
+    if (i === ultima) return `Hoy (último registro, ${fecha})`
+    return i === 0 ? `${fecha} (inicial)` : fecha
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={estilos.tituloLinea}>Ver la boca al</Text>
+      <ScrollView
+        ref={fila}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        // Empieza mostrando hoy, que está al final.
+        onContentSizeChange={() => {
+          if (!dia) fila.current?.scrollToEnd({ animated: false })
+        }}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Ver la boca al"
+        contentContainerStyle={estilos.fechas}
+      >
+        {fechas.map((fecha, i) => (
+          <Chip
+            key={fecha}
+            numeros
+            elegida={i === ultima ? dia === null : dia === fecha}
+            etiqueta={etiqueta(i)}
+            onPress={() => onCambiar(i === ultima ? null : fecha)}
+          >
+            {i === ultima ? 'Hoy' : formatearFechaNumerica(fecha)}
+          </Chip>
+        ))}
+      </ScrollView>
+      {dia && (
+        <View style={estilos.pasado}>
+          <Text style={[tipografia.chico, { flex: 1 }]}>
+            Así estaba el {formatearFechaNumerica(dia)}. Es solo para mirar.
+          </Text>
+          <Boton variante="secundario" onPress={() => onCambiar(null)}>
+            Volver a hoy
+          </Boton>
         </View>
       )}
     </View>
@@ -407,12 +481,15 @@ export function PlanDeTratamiento({
 export function SeccionExamenBucal({
   pacienteId,
   examenes,
+  dia,
 }: {
   pacienteId: string
   /** De la versión más nueva a la más vieja. */
   examenes: ExamenBucal[]
+  /** Un día anterior: la versión vigente entonces, solo para mirar. */
+  dia: string | null
 }) {
-  const examen = examenes[0]
+  const examen = dia ? examenAlDia(examenes, dia) : (examenes[0] ?? null)
   return (
     <View style={estilos.grupo}>
       <Text accessibilityRole="header" style={estilos.subtitulo}>
@@ -452,18 +529,22 @@ export function SeccionExamenBucal({
         </>
       ) : (
         <Text style={estilos.secundario}>
-          Todavía no tiene examen bucal: higiene, oclusión y observaciones.
+          {dia
+            ? 'Todavía no tenía examen bucal.'
+            : 'Todavía no tiene examen bucal: higiene, oclusión y observaciones.'}
         </Text>
       )}
-      <Boton
-        variante="secundario"
-        onPress={() =>
-          router.push({ pathname: '/odontograma/examen', params: { paciente: pacienteId } })
-        }
-        icono={(color) => <NotePencilIcon color={color} size={20} weight="bold" />}
-      >
-        {examen ? 'Actualizar examen bucal' : 'Cargar examen bucal'}
-      </Boton>
+      {!dia && (
+        <Boton
+          variante="secundario"
+          onPress={() =>
+            router.push({ pathname: '/odontograma/examen', params: { paciente: pacienteId } })
+          }
+          icono={(color) => <NotePencilIcon color={color} size={20} weight="bold" />}
+        >
+          {examen ? 'Actualizar examen bucal' : 'Cargar examen bucal'}
+        </Boton>
+      )}
     </View>
   )
 }
@@ -547,4 +628,14 @@ const estilos = StyleSheet.create({
   },
   entradaTexto: { gap: 2, paddingHorizontal: 12, paddingVertical: 8 },
   separada: { borderTopWidth: 1, borderTopColor: colores.borde },
+  tituloLinea: { ...tipografia.chico, fontFamily: fuentes.medio },
+  fechas: { gap: 8 },
+  pasado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: radios.tarjeta,
+    backgroundColor: colores.avisoFondo,
+  },
 })

@@ -1,7 +1,7 @@
 # 0046: Evolución sin cita desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. El pincel y la línea de tiempo se suman en la [0047](0047-pincel-y-linea-de-tiempo-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0045](0045-odontograma-desde-la-app-android.md). Escribir la evolución desde la ficha ya no es solo de la web.
 
 ## Contexto
