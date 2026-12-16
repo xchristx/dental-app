@@ -78,6 +78,22 @@ function Navegacion() {
             name="evolucion"
             options={{ presentation: 'modal', title: 'Qué se hizo' }}
           />
+          {/* Pagos y archivos (0043): formularios en modal, como agendar. */}
+          <Stack.Screen
+            name="pagos/presupuesto"
+            options={{ presentation: 'modal', title: 'Nuevo presupuesto' }}
+          />
+          <Stack.Screen
+            name="pagos/pago"
+            options={{ presentation: 'modal', title: 'Registrar pago' }}
+          />
+          <Stack.Screen name="pagos/ajuste" options={{ presentation: 'modal', title: 'Ajuste' }} />
+          <Stack.Screen name="pagos/recibo" options={{ presentation: 'modal', title: 'Recibo' }} />
+          <Stack.Screen
+            name="archivos/subir"
+            options={{ presentation: 'modal', title: 'Subir archivo' }}
+          />
+          <Stack.Screen name="archivos/[id]" options={{ title: 'Archivo' }} />
         </Stack.Protected>
       </Stack>
     </>

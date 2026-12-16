@@ -1,5 +1,13 @@
 import {
   agendarCita,
+  anularArchivo,
+  anularPresupuesto,
+  archivosDePaciente,
+  crearPresupuesto,
+  pagosDePaciente,
+  registrarAjuste,
+  registrarPago,
+  subirArchivo,
   borrarEvolucion,
   cambiarEstadoCita,
   citasDelDia,
@@ -19,6 +27,8 @@ import {
   reagendarCita,
   type CitaAgenda,
   type ResultadoAgendar,
+  type ResultadoArchivos,
+  type ResultadoPagos,
   type ResultadoHistoria,
   type ResultadoPaciente,
   type ResultadoReagendar,
@@ -76,6 +86,22 @@ export const consultaHistoria = (pacienteId: string) => ({
   queryFn: () => historiaDePaciente(supabase, pacienteId),
 })
 
+/** Presupuestos y movimientos del paciente (0026). */
+export const consultaPagos = (pacienteId: string) => ({
+  queryKey: ['pagos', pacienteId] as const,
+  queryFn: () => pagosDePaciente(supabase, pacienteId),
+})
+
+/**
+ * Radiografías, fotos y comprobantes (0027). Las URLs firmadas vencen en una
+ * hora: se piden de nuevo a la media hora, como en la web.
+ */
+export const consultaArchivos = (pacienteId: string) => ({
+  queryKey: ['archivos', pacienteId] as const,
+  queryFn: () => archivosDePaciente(supabase, pacienteId),
+  staleTime: 30 * 60_000,
+})
+
 /** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
 export const consultaOpciones = () => ({
   queryKey: ['opciones'] as const,
@@ -97,7 +123,13 @@ export const consultaOcupacion = (fecha: Fecha) => ({
 /** Después de un cambio, todo lo que se ve se vuelve a pedir. */
 async function refrescarSiSalio<
   R extends
-    ResultadoCita | ResultadoAgendar | ResultadoReagendar | ResultadoPaciente | ResultadoHistoria,
+    | ResultadoCita
+    | ResultadoAgendar
+    | ResultadoReagendar
+    | ResultadoPaciente
+    | ResultadoHistoria
+    | ResultadoPagos
+    | ResultadoArchivos,
 >(resultado: R) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
@@ -130,3 +162,23 @@ export const escribirEvolucion = (datos: unknown, organizacionId: string, esNuev
   guardarEvolucion(supabase, datos, organizacionId, esNueva).then(refrescarSiSalio)
 
 export const evolucionBorrada = (id: string) => borrarEvolucion(supabase, id).then(refrescarSiSalio)
+
+export const nuevoPresupuesto = (datos: unknown, organizacionId: string) =>
+  crearPresupuesto(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const presupuestoAnulado = (id: string) =>
+  anularPresupuesto(supabase, id).then(refrescarSiSalio)
+
+export const nuevoPago = (datos: unknown, organizacionId: string) =>
+  registrarPago(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const nuevoAjuste = (datos: unknown, organizacionId: string) =>
+  registrarAjuste(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const archivoSubido = (
+  preparado: Parameters<typeof subirArchivo>[1],
+  datos: Parameters<typeof subirArchivo>[2],
+  organizacionId: string,
+) => subirArchivo(supabase, preparado, datos, organizacionId).then(refrescarSiSalio)
+
+export const archivoAnulado = (id: string) => anularArchivo(supabase, id).then(refrescarSiSalio)

@@ -1,7 +1,7 @@
 # 0042: Evolución y alergias desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. Pagos y archivos llegan a la app en la [0043](0043-pagos-y-archivos-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0041](0041-llegada-tarde-y-pacientes-desde-la-app-android.md). Escribir qué se hizo en una cita (0018) ya no es solo de la web.
 
 ## Contexto

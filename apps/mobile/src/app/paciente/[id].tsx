@@ -12,9 +12,11 @@ import type { CitaDelPaciente } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SeccionArchivos } from '@/componentes/archivos'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
+import { SeccionPagos } from '@/componentes/pagos'
 import { BotonIcono } from '@/componentes/boton-icono'
 import { PencilSimpleIcon, PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
 import { Esqueleto, MensajeError, Monograma } from '@/componentes/varios'
@@ -129,6 +131,9 @@ export default function Paciente() {
           </View>
         )}
       </View>
+
+      <SeccionPagos pacienteId={p.id} />
+      <SeccionArchivos pacienteId={p.id} />
     </ScrollView>
   )
 }

@@ -14,7 +14,7 @@ Desde el emulador, la computadora es `10.0.2.2`, por eso `.env.example` usa `htt
 
 Dos cosas que pasan en Windows:
 
-- Si la compilación falla con `ninja: error: manifest 'build.ninja' still dirty after 100 tries`, es CMake 3.22 con las rutas largas de pnpm. Instala CMake 3.31 desde Android Studio (SDK Manager → SDK Tools → CMake) y agrega a `apps/mobile/android/local.properties` la línea `cmake.dir=C\:\\Users\\<tú>\\AppData\\Local\\Android\\Sdk\\cmake\\3.31.6`. Para el emulador alcanza con compilar una arquitectura: `./gradlew assembleDebug -PreactNativeArchitectures=x86_64` dentro de `apps/mobile/android`. EAS compila en Linux y no tiene este problema.
+- Si la compilación falla con `ninja: error: manifest 'build.ninja' still dirty after 100 tries`, es CMake 3.22 con las rutas largas de pnpm. Instala CMake 3.31 desde Android Studio (SDK Manager → SDK Tools → CMake) y agrega a `apps/mobile/android/local.properties` la línea `cmake.dir=C\:\\Users\\<tú>\\AppData\\Local\\Android\\Sdk\\cmake\\3.31.6`. Para el emulador alcanza con compilar una arquitectura: `./gradlew assembleDebug -PreactNativeArchitectures=x86_64` dentro de `apps/mobile/android`. EAS compila en Linux y no tiene este problema. `npx expo prebuild` borra y vuelve a crear la carpeta `android/`: después hay que volver a escribir `local.properties`.
 - La versión de desarrollo pide permiso para «dispositivos cercanos»: es para encontrar Metro. Hay que aceptarlo. La versión de Play no lo pide.
 
 ## 1. Expo y EAS (una sola vez)
@@ -82,6 +82,8 @@ npx eas-cli@latest build -p android --profile demo
      - Recopila datos: sí. Se transmiten cifrados: sí. Se pueden borrar: sí (pedido por correo).
      - Información personal → **Dirección de correo electrónico** (administración de la cuenta) y **Nombre** y **Número de teléfono** (funcionalidad de la app: los pacientes que carga la usuaria). No se comparten con terceros. Son obligatorios para usar la app.
      - Información de salud → **Información de salud** (funcionalidad de la app: historia clínica).
+     - Información financiera → **Otra información financiera** (funcionalidad de la app: los pagos de los pacientes que registra la usuaria).
+     - Fotos y videos → **Fotos** (funcionalidad de la app: radiografías y comprobantes de pago). En la demo no se suben.
    - **Apps de salud:** marca que la app gestiona historias clínicas para profesionales de la salud. No es un dispositivo médico.
    - **Apps gubernamentales / financieras / noticias:** no.
 5. **Ficha de Play Store** (Crecimiento → Presencia en Play Store):
@@ -99,8 +101,10 @@ npx eas-cli@latest build -p android --profile demo
      • Antes de atender ves sus alergias, y al terminar anotas qué se hizo.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
      • Tus pacientes con búsqueda, su celular y cómo suelen llegar. Agrega uno nuevo en un momento.
+     • Presupuestos y pagos en cuotas, con el saldo siempre a la vista. El recibo en PDF se manda por WhatsApp.
+     • Radiografías y fotos del paciente, desde la cámara o la galería.
 
-     La historia clínica con odontograma y los pagos en cuotas están en la versión web, con la misma cuenta.
+     La historia clínica con odontograma está en la versión web, con la misma cuenta.
 
      Esta versión es una demostración: toca «Entrar como demo» para probarla con pacientes inventados, que vuelven a empezar cada día.
      ```

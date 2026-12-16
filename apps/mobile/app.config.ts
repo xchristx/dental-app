@@ -36,6 +36,15 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       { image: './assets/icono.png', imageWidth: 200, backgroundColor: '#111111' },
     ],
+    // Cámara y galería para radiografías y comprobantes (0043). Sin micrófono:
+    // no se graban videos, y así Play no pide declararlo.
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: 'Para sacar fotos de radiografías y comprobantes de pago.',
+        microphonePermission: false,
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
 }
