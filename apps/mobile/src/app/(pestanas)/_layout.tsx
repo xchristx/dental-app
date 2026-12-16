@@ -1,9 +1,9 @@
 import { Tabs } from 'expo-router'
-import { BotonSalir } from '@/componentes/boton-salir'
-import { CalendarBlankIcon, UsersIcon } from '@/componentes/iconos'
+import { CalendarBlankIcon, GearSixIcon, UsersIcon } from '@/componentes/iconos'
 import { colores, fuentes } from '@/tema'
 
-// Barra inferior con ícono y texto, como la web en el celular (0009).
+// Barra inferior con ícono y texto, como la web en el celular (0009):
+// Agenda, Pacientes y Ajustes, donde está «Salir» (0048).
 export default function Pestanas() {
   return (
     <Tabs
@@ -12,7 +12,6 @@ export default function Pestanas() {
         headerShadowVisible: false,
         // El título de cada página va en Newsreader, como `titulo-pagina` en la web (0032).
         headerTitleStyle: { fontFamily: fuentes.titulo, fontSize: 30, color: colores.texto },
-        headerRight: () => <BotonSalir />,
         sceneStyle: { backgroundColor: colores.fondo },
         tabBarStyle: {
           backgroundColor: colores.superficie,
@@ -41,6 +40,15 @@ export default function Pestanas() {
           title: 'Pacientes',
           tabBarIcon: ({ focused }) => (
             <UsersIcon color={colorIcono(focused)} size={20} weight="bold" />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="ajustes"
+        options={{
+          title: 'Ajustes',
+          tabBarIcon: ({ focused }) => (
+            <GearSixIcon color={colorIcono(focused)} size={20} weight="bold" />
           ),
         }}
       />

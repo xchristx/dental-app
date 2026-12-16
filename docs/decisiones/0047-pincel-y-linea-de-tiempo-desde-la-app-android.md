@@ -1,7 +1,7 @@
 # 0047: Pincel y línea de tiempo del odontograma desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. Ajustes y «Tu sesión» se suman en la [0048](0048-ajustes-y-tu-sesion-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0045](0045-odontograma-desde-la-app-android.md). El pincel y la línea de tiempo ya no son solo de la web.
 
 ## Contexto

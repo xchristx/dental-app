@@ -14,7 +14,6 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { BloqueCita } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { BotonIcono } from '@/componentes/boton-icono'
-import { BotonSalir } from '@/componentes/boton-salir'
 import {
   CalendarDotsIcon,
   CalendarPlusIcon,
@@ -76,7 +75,6 @@ export default function Agenda() {
               </Pressable>
             )}
           </View>
-          <BotonSalir />
         </View>
 
         <Text accessibilityRole="header" style={estilos.titulo}>
