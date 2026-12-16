@@ -3,6 +3,7 @@ import {
   anularArchivo,
   anularPresupuesto,
   archivosDePaciente,
+  borrarDerivacion,
   crearPresupuesto,
   pagosDePaciente,
   registrarAjuste,
@@ -15,6 +16,8 @@ import {
   editarCita,
   enlacesDeLaSemana,
   extenderCita,
+  guardarAnamnesis,
+  guardarDerivacion,
   fichaDePaciente,
   guardarEvolucion,
   guardarPaciente,
@@ -182,3 +185,12 @@ export const archivoSubido = (
 ) => subirArchivo(supabase, preparado, datos, organizacionId).then(refrescarSiSalio)
 
 export const archivoAnulado = (id: string) => anularArchivo(supabase, id).then(refrescarSiSalio)
+
+export const nuevaAnamnesis = (datos: unknown, organizacionId: string) =>
+  guardarAnamnesis(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const derivacionGuardada = (datos: unknown, organizacionId: string, esNueva: boolean) =>
+  guardarDerivacion(supabase, datos, organizacionId, esNueva).then(refrescarSiSalio)
+
+export const derivacionBorrada = (id: string) =>
+  borrarDerivacion(supabase, id).then(refrescarSiSalio)

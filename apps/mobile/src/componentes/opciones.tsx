@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { CheckIcon } from '@/componentes/iconos'
 import { colores, fuentes, radios, TOQUE_MINIMO, tipografia } from '@/tema'
 
 /**
@@ -96,7 +97,43 @@ export function Segmentado<T extends string>({
   )
 }
 
+/** Una casilla que se marca o desmarca ("Sin alergias conocidas"). Toda la fila se puede tocar. */
+export function Casilla({
+  children,
+  marcada,
+  onCambiar,
+}: {
+  children: string
+  marcada: boolean
+  onCambiar: (marcada: boolean) => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: marcada }}
+      onPress={() => onCambiar(!marcada)}
+      style={estilos.casilla}
+    >
+      <View style={[estilos.cuadro, marcada && estilos.elegida]}>
+        {marcada && <CheckIcon color={colores.sobreAccion} size={16} weight="bold" />}
+      </View>
+      <Text style={tipografia.texto}>{children}</Text>
+    </Pressable>
+  )
+}
+
 const estilos = StyleSheet.create({
+  casilla: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TOQUE_MINIMO },
+  cuadro: {
+    width: 22,
+    height: 22,
+    borderRadius: radios.campo,
+    borderWidth: 1,
+    borderColor: colores.bordeCampo,
+    backgroundColor: colores.superficie,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   titulo: { ...tipografia.chico, fontFamily: fuentes.medio },
   fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {

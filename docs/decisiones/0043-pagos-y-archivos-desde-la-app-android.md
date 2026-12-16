@@ -1,7 +1,7 @@
 # 0043: Pagos y archivos desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. Anamnesis y derivaciones llegan a la app en la [0044](0044-anamnesis-y-derivaciones-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0042](0042-evolucion-desde-la-app-android.md). Los presupuestos, los pagos (0026), el recibo (0028) y los archivos (0027, 0029) ya no son solo de la web.
 
 ## Contexto

@@ -78,6 +78,12 @@ function Navegacion() {
             name="evolucion"
             options={{ presentation: 'modal', title: 'Qué se hizo' }}
           />
+          {/* Anamnesis y derivaciones (0044). */}
+          <Stack.Screen name="anamnesis" options={{ presentation: 'modal', title: 'Anamnesis' }} />
+          <Stack.Screen
+            name="derivacion"
+            options={{ presentation: 'modal', title: 'Derivación' }}
+          />
           {/* Pagos y archivos (0043): formularios en modal, como agendar. */}
           <Stack.Screen
             name="pagos/presupuesto"

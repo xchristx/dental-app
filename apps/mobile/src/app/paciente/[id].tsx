@@ -16,17 +16,19 @@ import { SeccionArchivos } from '@/componentes/archivos'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
+import { AvisoAlergias, SeccionAnamnesis, SeccionDerivaciones } from '@/componentes/historia'
 import { SeccionPagos } from '@/componentes/pagos'
 import { BotonIcono } from '@/componentes/boton-icono'
 import { PencilSimpleIcon, PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
 import { Esqueleto, MensajeError, Monograma } from '@/componentes/varios'
-import { consultaFicha } from '@/lib/consultas'
+import { consultaFicha, consultaHistoria } from '@/lib/consultas'
 import { badges, colores, fuentes, MARGEN, radios, tipografia } from '@/tema'
 
 /** Ficha básica del paciente: sus datos, cómo suele llegar y sus citas. */
 export default function Paciente() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const ficha = useQuery(consultaFicha(id))
+  const historia = useQuery(consultaHistoria(id))
 
   if (ficha.isPending) {
     return (
@@ -81,6 +83,8 @@ export default function Paciente() {
         </View>
       </View>
 
+      {historia.data && <AvisoAlergias anamnesis={historia.data.anamnesis} />}
+
       {!p.telefono && (
         <GuardarCelular
           pacienteId={p.id}
@@ -132,6 +136,16 @@ export default function Paciente() {
         )}
       </View>
 
+      {historia.isError ? (
+        <MensajeError>No pudimos leer la historia clínica. Revisa tu conexión.</MensajeError>
+      ) : historia.data ? (
+        <>
+          <SeccionAnamnesis pacienteId={p.id} anamnesis={historia.data.anamnesis} />
+          <SeccionDerivaciones pacienteId={p.id} derivaciones={historia.data.derivaciones} />
+        </>
+      ) : (
+        <Esqueleto alto={160} />
+      )}
       <SeccionPagos pacienteId={p.id} />
       <SeccionArchivos pacienteId={p.id} />
     </ScrollView>
