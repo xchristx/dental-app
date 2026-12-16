@@ -44,6 +44,28 @@ test('con el pincel, un código sin caras se marca al tocar cada pieza', async (
   await expect(pieza(18)).toHaveAccessibleName('Pieza 18: Aus (ausente)')
 })
 
+test('deshacer anula la última pieza tocada, aunque su guardado termine antes', async () => {
+  // El guardado de la 17 tarda: el de la 27, que se tocó después, termina primero.
+  let demorar = true
+  await page.route('**/rest/v1/odontograma_registros*', async (ruta) => {
+    if (ruta.request().method() === 'POST' && demorar) {
+      demorar = false
+      await new Promise((listo) => setTimeout(listo, 1500))
+    }
+    await ruta.continue()
+  })
+  await pieza(17).click()
+  await pieza(27).click()
+  await expect(pieza(17)).toHaveAccessibleName('Pieza 17: Aus (ausente)')
+  await expect(pieza(27)).toHaveAccessibleName('Pieza 27: Aus (ausente)')
+  await page.unroute('**/rest/v1/odontograma_registros*')
+  await expect(estado()).toContainText('Agregado Aus en la 27.')
+
+  await control(page, 'Deshacer').click()
+  await expect(pieza(27)).toHaveAccessibleName('Pieza 27, sin registros')
+  await expect(pieza(17)).toHaveAccessibleName('Pieza 17: Aus (ausente)')
+})
+
 test('con un código por caras, se eligen en la pieza grande', async () => {
   await campo(page.locator('main'), 'Marcar con el pincel').selectOption({ label: 'C · Caries' })
   await campo(page.locator('main'), 'Grado').selectOption('2')
