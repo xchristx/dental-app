@@ -11,7 +11,6 @@ import {
   numeroDeRecibo,
   parsearMonto,
   planillaDePagos,
-  type DatosRecibo,
   type FormaPago,
 } from '@dental/core'
 import { ArchivosLigados } from '@/components/archivos/archivos-ligados'
@@ -34,7 +33,7 @@ import {
   registrarPago,
   type ResultadoPagos,
 } from '@/lib/pagos/acciones'
-import { consultaPagos, type PagosDelPaciente, type Presupuesto } from '@/lib/pagos/datos'
+import { consultaPagos, datosDeRecibo, type Presupuesto } from '@/lib/pagos/datos'
 import { cn } from '@/lib/utils'
 
 /** "Bs 400" escrito en el campo, sin el "Bs" (va como prefijo). */
@@ -60,30 +59,6 @@ type Formulario =
   | { tipo: 'pago'; presupuesto: Presupuesto }
   | { tipo: 'ajuste'; presupuesto: Presupuesto }
   | { tipo: 'recibo'; movimientoId: string }
-
-/** Los datos del recibo de un pago (0028), con los saldos de su fila en la planilla. */
-function datosDeRecibo(pagos: PagosDelPaciente, movimientoId: string): DatosRecibo | null {
-  for (const p of pagos.presupuestos) {
-    const fila = planillaDePagos(p.totalCentavos, p.movimientos).filas.find(
-      (f) => f.movimiento.id === movimientoId,
-    )
-    const m = fila?.movimiento
-    if (!fila || !m || m.tipo !== 'pago' || !m.numeroRecibo || !m.formaPago) continue
-    return {
-      consultorio: pagos.consultorio,
-      numero: m.numeroRecibo,
-      fecha: m.fecha,
-      paciente: pagos.paciente.nombre,
-      montoCentavos: m.montoCentavos,
-      formaPago: m.formaPago,
-      concepto: p.descripcion,
-      saldoAnteriorCentavos: fila.saldoAnterior,
-      saldoActualCentavos: fila.saldoActual,
-      profesional: m.profesional,
-    }
-  }
-  return null
-}
 
 /** Presupuestos y libro de pagos del paciente (0026). */
 export function SeccionPagos({ pacienteId }: { pacienteId: string }) {
