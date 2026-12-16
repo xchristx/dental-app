@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gráfico de funciones de Play (1024 × 500)</title>
+    <!-- Lo pide la ficha de Google Play (docs/operacion/play-store.md, paso 4).
+         Se genera con `node tienda/generar.mjs` desde apps/mobile. Los colores
+         son los tokens de docs/diseno.md y los pacientes son inventados. -->
+    <style>
+      @font-face {
+        font-family: 'Newsreader';
+        src: url('../node_modules/@expo-google-fonts/newsreader/400Regular/Newsreader_400Regular.ttf');
+      }
+      @font-face {
+        font-family: 'Geist';
+        src: url('../node_modules/@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf');
+      }
+      @font-face {
+        font-family: 'Geist';
+        font-weight: 500;
+        src: url('../node_modules/@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf');
+      }
+      :root {
+        --accion: #111111;
+        --fondo: #f7f6f3;
+        --texto: #2f3437;
+        --texto-secundario: #6f6e69;
+        --superficie: #ffffff;
+        --verde: #edf3ec;
+        --verde-fg: #346538;
+        --azul: #e1f3fe;
+        --azul-fg: #1f6c9f;
+        --terracota: #faebdd;
+        --terracota-fg: #9a4a12;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 1024px;
+        height: 500px;
+        overflow: hidden;
+        background: var(--accion);
+        color: var(--superficie);
+        font-family: 'Geist', sans-serif;
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        align-items: center;
+        gap: 48px;
+        padding: 0 72px;
+      }
+      .marca {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      /* El ícono maskable tiene mucho margen: se recorta al centro. */
+      .marca img {
+        width: 96px;
+        height: 96px;
+        border-radius: 22px;
+        object-fit: cover;
+        object-view-box: inset(22%);
+      }
+      h1 {
+        font-family: 'Newsreader', serif;
+        font-weight: 400;
+        font-size: 96px;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      p {
+        margin-top: 28px;
+        font-size: 30px;
+        line-height: 1.3;
+        max-width: 460px;
+        text-wrap: balance;
+      }
+      .dia {
+        background: var(--fondo);
+        color: var(--texto);
+        border-radius: 12px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .dia h2 {
+        font-family: 'Newsreader', serif;
+        font-weight: 400;
+        font-size: 26px;
+        letter-spacing: -0.02em;
+        margin-bottom: 4px;
+      }
+      .cita {
+        border-radius: 8px;
+        border-left: 3px solid;
+        padding: 10px 12px;
+      }
+      .hora {
+        font-size: 13px;
+        color: var(--texto-secundario);
+        display: flex;
+        justify-content: space-between;
+      }
+      .badge {
+        border-radius: 9999px;
+        padding: 1px 6px;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--superficie);
+      }
+      .nombre {
+        font-weight: 500;
+        font-size: 16px;
+        margin-top: 2px;
+      }
+      .lugar {
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="marca">
+        <img src="../assets/icono.png" alt="" />
+        <h1>Sifel</h1>
+      </div>
+      <p>La agenda de tu consultorio, en todos los lugares donde atiendes.</p>
+    </main>
+    <section class="dia" aria-label="Un día de muestra">
+      <h2>Martes 15 de diciembre</h2>
+      <div class="cita" style="background: var(--verde); border-color: var(--verde-fg)">
+        <div class="hora">
+          <span>09:00 – 10:00</span
+          ><span class="badge" style="color: var(--verde-fg); background: var(--superficie)"
+            >Confirmada</span
+          >
+        </div>
+        <div class="nombre">Lucía Fernández</div>
+        <div class="lugar" style="color: var(--verde-fg)">Control · Clínica Sur</div>
+      </div>
+      <div class="cita" style="background: var(--azul); border-color: var(--azul-fg)">
+        <div class="hora"><span>11:30 – 11:45</span></div>
+        <div class="nombre">Mateo Rojas</div>
+        <div class="lugar" style="color: var(--azul-fg)">Retiro de puntos · Consultorio</div>
+      </div>
+      <div class="cita" style="background: var(--terracota); border-color: var(--terracota-fg)">
+        <div class="hora">
+          <span>15:00 – 17:00</span
+          ><span class="badge" style="color: var(--texto-secundario)">Agendada</span>
+        </div>
+        <div class="nombre">Ana Gutiérrez</div>
+        <div class="lugar" style="color: var(--terracota-fg)">Cirugía · Hospital Norte</div>
+      </div>
+    </section>
+  </body>
+</html>
