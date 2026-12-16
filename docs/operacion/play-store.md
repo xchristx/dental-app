@@ -95,8 +95,9 @@ npx eas-cli@latest build -p android --profile demo
      • Agenda una cita o un bloqueo tocando un horario libre. Te avisa si queda poco tiempo para trasladarte o si choca con otra cita.
      • Reagenda una cita cuando el paciente pide otro día o no vino, o corrige una hora mal escrita.
      • «Llegó», «Confirmó» o «No asistió» en un toque, con la hora real de llegada.
+     • Si alguien llega tarde, te dice a quién atrasa y le avisas por WhatsApp.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
-     • Tus pacientes con búsqueda, su celular y cómo suelen llegar.
+     • Tus pacientes con búsqueda, su celular y cómo suelen llegar. Agrega uno nuevo en un momento.
 
      La historia clínica con odontograma y los pagos en cuotas están en la versión web, con la misma cuenta.
 

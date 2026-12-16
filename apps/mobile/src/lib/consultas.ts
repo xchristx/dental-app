@@ -2,9 +2,12 @@ import {
   agendarCita,
   cambiarEstadoCita,
   citasDelDia,
+  corregirLlegada,
   editarCita,
   enlacesDeLaSemana,
+  extenderCita,
   fichaDePaciente,
+  guardarPaciente,
   guardarTelefono,
   listaDePacientes,
   marcarRecordatorioEnviado,
@@ -13,6 +16,7 @@ import {
   reagendarCita,
   type CitaAgenda,
   type ResultadoAgendar,
+  type ResultadoPaciente,
   type ResultadoReagendar,
   type ResultadoCita,
 } from '@dental/datos'
@@ -81,9 +85,9 @@ export const consultaOcupacion = (fecha: Fecha) => ({
 })
 
 /** Después de un cambio, todo lo que se ve se vuelve a pedir. */
-async function refrescarSiSalio<R extends ResultadoCita | ResultadoAgendar | ResultadoReagendar>(
-  resultado: R,
-) {
+async function refrescarSiSalio<
+  R extends ResultadoCita | ResultadoAgendar | ResultadoReagendar | ResultadoPaciente,
+>(resultado: R) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
 }
@@ -102,3 +106,11 @@ export const guardarCelular = (pacienteId: string, telefono: string) =>
 export const reagendar = (datos: unknown) => reagendarCita(supabase, datos).then(refrescarSiSalio)
 
 export const editar = (datos: unknown) => editarCita(supabase, datos).then(refrescarSiSalio)
+
+export const llegadaCorregida = (id: string, hora: string) =>
+  corregirLlegada(supabase, id, hora).then(refrescarSiSalio)
+
+export const extender = (id: string) => extenderCita(supabase, id).then(refrescarSiSalio)
+
+export const guardarFicha = (datos: unknown) =>
+  guardarPaciente(supabase, datos).then(refrescarSiSalio)

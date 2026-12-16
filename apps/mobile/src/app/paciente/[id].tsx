@@ -10,12 +10,13 @@ import {
 } from '@dental/core'
 import type { CitaDelPaciente } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
-import { useLocalSearchParams } from 'expo-router'
+import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
-import { PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
+import { BotonIcono } from '@/componentes/boton-icono'
+import { PencilSimpleIcon, PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
 import { Esqueleto, MensajeError, Monograma } from '@/componentes/varios'
 import { consultaFicha } from '@/lib/consultas'
 import { badges, colores, fuentes, MARGEN, radios, tipografia } from '@/tema'
@@ -51,6 +52,19 @@ export default function Paciente() {
 
   return (
     <ScrollView contentContainerStyle={estilos.contenido}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <BotonIcono
+              etiqueta="Editar paciente"
+              sinBorde
+              onPress={() => router.push({ pathname: '/editar-paciente', params: { id: p.id } })}
+            >
+              <PencilSimpleIcon color={colores.texto} size={20} weight="bold" />
+            </BotonIcono>
+          ),
+        }}
+      />
       <View style={estilos.encabezado}>
         <Monograma nombre={p.nombre} grande />
         <View style={{ flex: 1, gap: 4 }}>

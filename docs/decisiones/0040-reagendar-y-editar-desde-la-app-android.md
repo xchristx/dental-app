@@ -1,7 +1,7 @@
 # 0040: Reagendar y editar desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. La llegada tarde y crear o editar pacientes se suman en la [0041](0041-llegada-tarde-y-pacientes-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0039](0039-agendar-desde-la-app-android.md). Reagendar (0012) y editar (0036) ya no son solo de la web.
 
 ## Contexto

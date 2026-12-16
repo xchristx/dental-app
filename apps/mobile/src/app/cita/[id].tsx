@@ -21,6 +21,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
+import { AvisoLlegadaTarde, CorregirLlegada } from '@/componentes/llegada'
 import {
   ArrowCounterClockwiseIcon,
   ArrowRightIcon,
@@ -32,7 +33,13 @@ import {
   WhatsappLogoIcon,
 } from '@/componentes/iconos'
 import { MensajeError } from '@/componentes/varios'
-import { cambiarEstado, consultaDia, consultaEnlaces, recordatorioEnviado } from '@/lib/consultas'
+import {
+  cambiarEstado,
+  consultaDia,
+  consultaEnlaces,
+  consultaOpciones,
+  recordatorioEnviado,
+} from '@/lib/consultas'
 import { badges, colores, lugares, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
 
 const DESHACER: Record<EstadoCita, string> = {
@@ -54,6 +61,8 @@ export default function DetalleCita() {
   const cita = dia.data?.find((c) => c.id === id)
   // De qué cita viene y a cuál se reagendó (0012), para todas las del día.
   const enlaces = useQuery(consultaEnlaces(fecha, dia.data))
+  // Lugares y profesionales, para ver a quién atrasa una llegada tarde (0013).
+  const opciones = useQuery(consultaOpciones())
   const [error, setError] = useState<string | null>(null)
   const [pendiente, setPendiente] = useState<string | null>(null)
   const [confirmarCancelacion, setConfirmarCancelacion] = useState(false)
@@ -148,7 +157,7 @@ export default function DetalleCita() {
   )
 
   return (
-    <ScrollView contentContainerStyle={estilos.contenido}>
+    <ScrollView contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
       <View style={estilos.encabezado}>
         <Text style={estilos.fecha}>
           {formatearDiaLargo(fecha)} · {horario}
@@ -174,6 +183,12 @@ export default function DetalleCita() {
             {formatearHora(cita.llegada, ZONA_LA_PAZ)})
           </Text>
         )}
+        {cita.finPrevisto && (
+          <Text style={estilos.secundario}>
+            Se extendió por la llegada tarde. El fin acordado era a las{' '}
+            {formatearHora(cita.finPrevisto, ZONA_LA_PAZ)}.
+          </Text>
+        )}
         {!esBloqueo && cita.nota && <Text style={tipografia.texto}>{cita.nota}</Text>}
       </View>
 
@@ -185,6 +200,17 @@ export default function DetalleCita() {
       )}
 
       {error && <MensajeError>{error}</MensajeError>}
+
+      {/* Llegó tarde: qué pasa si se atiende completa (0013). */}
+      {!reagendada && opciones.data && dia.data && (
+        <AvisoLlegadaTarde
+          cita={cita}
+          citasDelDia={dia.data}
+          opciones={opciones.data}
+          pendiente={pendiente}
+          ejecutar={ejecutar}
+        />
+      )}
 
       {yaNoOcupa && botonReagendar}
 
@@ -257,6 +283,11 @@ export default function DetalleCita() {
             />
           ) : null}
         </View>
+      )}
+
+      {cita.estado === 'atendida' && cita.llegada && (
+        // Al guardar otra hora, el campo vuelve a empezar con la guardada.
+        <CorregirLlegada key={cita.llegada.getTime()} cita={{ ...cita, llegada: cita.llegada }} />
       )}
 
       {/* Deshacer y cancelar, al final y con menos peso visual. */}

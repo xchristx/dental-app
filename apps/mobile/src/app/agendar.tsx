@@ -49,6 +49,7 @@ import {
 } from '@/componentes/iconos'
 import { Chip, GrupoOpciones, Segmentado } from '@/componentes/opciones'
 import { Esqueleto, MensajeError } from '@/componentes/varios'
+import { horaCompleta, horaEscrita } from '@/lib/escritura'
 import {
   agendar,
   consultaDia,
@@ -149,18 +150,6 @@ function formularioInicial(opciones: OpcionesAgendar, fecha: Fecha, origen: Orig
     nota: '',
   }
 }
-
-/**
- * Lo que escribe en «Hora» con el teclado numérico: "1430" se ve "14:30".
- * Las horas libres de arriba evitan escribir casi siempre.
- */
-function horaEscrita(texto: string): string {
-  const cifras = texto.replace(/\D/g, '').slice(0, 4)
-  return cifras.length <= 2 ? cifras : `${cifras.slice(0, -2)}:${cifras.slice(-2)}`
-}
-
-/** "9:30" → "09:30", para validar y guardar. */
-const horaCompleta = (hora: string) => (/^\d:\d{2}$/.test(hora) ? `0${hora}` : hora)
 
 /**
  * Agendar una cita o un bloqueo desde el celular (0039), con los horarios
