@@ -247,3 +247,33 @@ export function avisosDeCita(
   }
   return avisos
 }
+
+/**
+ * El aviso en palabras, igual en la web y en el celular. `lugar` da el nombre
+ * de un lugar por su id; `lugarId` es el lugar de la cita nueva. Al editar no
+ * se sugiere anotar una cita que ya ocurrió.
+ */
+export function textoDelAviso(
+  aviso: AvisoCita,
+  contexto: {
+    lugar: (id: string) => string
+    lugarId: string
+    margenTrasladoMin: number
+    editando?: boolean
+  },
+): string {
+  if (aviso.tipo === 'en_el_pasado') {
+    return contexto.editando
+      ? 'Esa hora ya pasó.'
+      : 'Esa hora ya pasó. Puedes agendarla igual para anotar una cita que ya ocurrió.'
+  }
+  if (aviso.tipo === 'fuera_de_horario') {
+    return `Está fuera del horario de atención en ${contexto.lugar(contexto.lugarId)} ese día.`
+  }
+  const cuando = aviso.posicion === 'antes' ? 'Justo antes' : 'Justo después'
+  const tiempo =
+    aviso.minutosLibres === 0
+      ? 'no queda tiempo para el traslado'
+      : `quedan ${aviso.minutosLibres} min para el traslado`
+  return `${cuando} hay una cita en ${contexto.lugar(aviso.otroLugarId)}: ${tiempo} (el margen es de ${contexto.margenTrasladoMin} min).`
+}

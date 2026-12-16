@@ -14,6 +14,7 @@ import {
   instanteLocal,
   lugarSugerido,
   nombreConEspecialidad,
+  textoDelAviso,
   tipoPorNombre,
   tramosDelDia,
   type AvisoCita,
@@ -364,23 +365,13 @@ export function FormularioCita({
     return reagendar ? lista.filter((a) => a.tipo !== 'en_el_pasado') : lista
   }, [form, horaFinal, lugarFinal, citasDelDia, margenTrasladoMin, opciones.horarios, reagendar])
 
-  function textoAviso(aviso: AvisoCita) {
-    if (aviso.tipo === 'en_el_pasado') {
-      return editar
-        ? 'Esa hora ya pasó.'
-        : 'Esa hora ya pasó. Puedes agendarla igual para anotar una cita que ya ocurrió.'
-    }
-    if (aviso.tipo === 'fuera_de_horario') {
-      return `Está fuera del horario de atención en ${nombreLugar(lugarFinal)} ese día.`
-    }
-    const otro = nombreLugar(aviso.otroLugarId)
-    const cuando = aviso.posicion === 'antes' ? 'Justo antes' : 'Justo después'
-    const tiempo =
-      aviso.minutosLibres === 0
-        ? 'no queda tiempo para el traslado'
-        : `quedan ${aviso.minutosLibres} min para el traslado`
-    return `${cuando} hay una cita en ${otro}: ${tiempo} (el margen es de ${margenTrasladoMin} min).`
-  }
+  const textoAviso = (aviso: AvisoCita) =>
+    textoDelAviso(aviso, {
+      lugar: nombreLugar,
+      lugarId: lugarFinal,
+      margenTrasladoMin,
+      editando: editar !== undefined,
+    })
 
   /**
    * El tipo que se guarda. Si escribió en «Otro…» uno que ya existe
