@@ -6,12 +6,12 @@ import { salir, useSesion } from '@/lib/sesion'
 import { colores, fuentes, MARGEN, tipografia } from '@/tema'
 
 /**
- * Ajustes en la app (0048). Como la web en el celular, «Salir» vive aquí y
+ * Ajustes en la app (0048, 0049). Como la web en el celular, «Salir» vive aquí y
  * no en la barra de arriba. Lugares, horarios, profesionales y el catálogo
  * del odontograma se cambian desde la web.
  */
 export default function Ajustes() {
-  const { sesion } = useSesion()
+  const { sesion, ambiente } = useSesion()
   const [saliendo, setSaliendo] = useState(false)
   const correo = sesion?.user.email
 
@@ -24,6 +24,11 @@ export default function Ajustes() {
         {correo && (
           <Text style={estilos.secundario} numberOfLines={1} ellipsizeMode="middle">
             {correo}
+          </Text>
+        )}
+        {ambiente === 'demo' && (
+          <Text style={estilos.secundario}>
+            Estás en la demo: los pacientes son inventados y los datos vuelven a empezar cada día.
           </Text>
         )}
         <Boton

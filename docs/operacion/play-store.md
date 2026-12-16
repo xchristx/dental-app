@@ -1,8 +1,8 @@
 # App Android en Google Play: guía paso a paso
 
-Cómo se compila la app de `apps/mobile` y cómo se sube a Play (decisión [0037](../decisiones/0037-app-android-primera-version.md)). Los pasos de los paneles (expo.dev y Play Console) los haces tú; el repositorio solo tiene la configuración.
+Cómo se compila la app de `apps/mobile` y cómo se sube a Play (decisiones [0037](../decisiones/0037-app-android-primera-version.md) y [0049](../decisiones/0049-una-app-con-la-demo-y-produccion.md)). Los pasos de los paneles (expo.dev y Play Console) los haces tú; el repositorio solo tiene la configuración.
 
-> La app de Play se conecta a la **demo** (`dental-app-demo-sa`). Nada de producción va en esta compilación.
+> La app de Play tiene **dos ambientes** (0049): «Entrar como demo» usa la demo (`dental-app-demo-sa`), y «Entrar con Google» o el correo usan producción (`sifel-prod`). Quien revisa la app en Google entra a la demo; la dentista, a producción.
 
 ## 0. Probar en tu computadora
 
@@ -10,7 +10,7 @@ Cómo se compila la app de `apps/mobile` y cómo se sube a Play (decisión [0037
 2. `pnpm db:start`, y abre el emulador de Android (Android Studio → Device Manager).
 3. `pnpm --filter @dental/mobile android`: compila la app de desarrollo, la instala en el emulador y abre Metro. La primera vez tarda varios minutos.
 
-Desde el emulador, la computadora es `10.0.2.2`, por eso `.env.example` usa `http://10.0.2.2:54321`.
+Desde el emulador, la computadora es `10.0.2.2`, por eso `.env.example` usa `http://10.0.2.2:54321`. En desarrollo, la demo y la cuenta apuntan los dos al Supabase local. El Supabase local no tiene Google: el botón se puede ver con `EXPO_PUBLIC_GOOGLE_HABILITADO=true`, pero entrar con Google se prueba contra producción, con la compilación `preview` (paso 2).
 
 Dos cosas que pasan en Windows:
 
@@ -38,13 +38,17 @@ Dos cosas que pasan en Windows:
 
    | Variable | Valor |
    |---|---|
-   | `EXPO_PUBLIC_SUPABASE_URL` | La URL del proyecto de la demo (la misma que `VITE_SUPABASE_URL` de la demo en Netlify) |
-   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | La clave publicable de la demo |
-   | `EXPO_PUBLIC_ES_DEMO` | `true` |
+   | `EXPO_PUBLIC_SUPABASE_URL` | La URL de **producción** (la misma que `VITE_SUPABASE_URL` de producción en Netlify) |
+   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | La clave publicable de producción |
+   | `EXPO_PUBLIC_GOOGLE_HABILITADO` | `true` |
+   | `EXPO_PUBLIC_DEMO_SUPABASE_URL` | La URL de la **demo** (la misma que `VITE_SUPABASE_URL` de la demo en Netlify) |
+   | `EXPO_PUBLIC_DEMO_SUPABASE_PUBLISHABLE_KEY` | La clave publicable de la demo |
    | `EXPO_PUBLIC_DEMO_EMAIL` | `demo@ejemplo.test` |
    | `EXPO_PUBLIC_DEMO_PASSWORD` | La de `supabase/seed.sql` |
 
-   El ambiente **production** de EAS es el que usa el perfil `demo` de `eas.json`. Cuando exista la app de producción, se agregan un perfil y variables propios.
+   El ambiente **production** de EAS es el que usa el perfil `demo` de `eas.json` (el nombre quedó de la primera versión: esa compilación tiene los dos ambientes).
+
+4. En el panel de Supabase de **producción**, en **Authentication → URL Configuration → Redirect URLs**, agrega `sifel://auth/callback` (produccion.md, paso 2.3). Es la vuelta de Google a la app. El cliente OAuth de Google Cloud no cambia.
 
 ## 2. Probar una compilación en tu celular
 
@@ -52,7 +56,7 @@ Dos cosas que pasan en Windows:
 npx eas-cli@latest build -p android --profile preview
 ```
 
-Al terminar, EAS da un enlace (y un código QR) para descargar el APK. Ábrelo en el celular y permite instalar desde esa fuente. Revisa que «Entrar como demo» funcione contra la demo en línea.
+Al terminar, EAS da un enlace (y un código QR) para descargar el APK. Ábrelo en el celular y permite instalar desde esa fuente. Revisa que «Entrar como demo» funcione contra la demo en línea, y que «Entrar con Google» con tu cuenta te lleve a los datos de producción. Después de probar, toca «Salir» en Ajustes.
 
 ## 3. La compilación para Play
 
@@ -106,7 +110,7 @@ npx eas-cli@latest build -p android --profile demo
      • Presupuestos y pagos en cuotas, con el saldo siempre a la vista. El recibo en PDF se manda por WhatsApp.
      • Radiografías y fotos del paciente, desde la cámara o la galería.
 
-     Esta versión es una demostración: toca «Entrar como demo» para probarla con pacientes inventados, que vuelven a empezar cada día.
+     Para probarla, toca «Entrar como demo»: verás pacientes inventados, que vuelven a empezar cada día. Si tu consultorio ya usa Sifel, entra con tu cuenta de Google.
      ```
 
    - **Ícono:** `apps/web/public/iconos/icono-maskable-512.png` (512 × 512, Play le pone las esquinas).

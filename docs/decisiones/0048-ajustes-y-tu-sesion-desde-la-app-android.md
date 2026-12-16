@@ -1,7 +1,7 @@
 # 0048: Ajustes y «Tu sesión» desde la app Android
 
 - **Fecha:** 2026-12-16
-- **Estado:** aceptada
+- **Estado:** aceptada. La demo y producción en una sola app, con Google, en la [0049](0049-una-app-con-la-demo-y-produccion.md).
 - **Cambia:** el alcance de la [0037](0037-app-android-primera-version.md). Los ajustes ya no son solo de la web: la app tiene su pestaña, por ahora solo con «Tu sesión».
 
 ## Contexto

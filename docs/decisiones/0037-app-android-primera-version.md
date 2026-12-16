@@ -1,7 +1,7 @@
 # 0037: Primera versión de la app Android, en Play Store
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada. Agendar y guardar el celular del paciente se suman en la [0039](0039-agendar-desde-la-app-android.md).
+- **Estado:** aceptada. Agendar y guardar el celular del paciente se suman en la [0039](0039-agendar-desde-la-app-android.md). La demo y producción en una sola app, con Google, en la [0049](0049-una-app-con-la-demo-y-produccion.md).
 - **Cambia:** el orden de la fase 2 de la [0001](0001-stack.md). La app Android sigue siendo Expo, pero la primera versión no trae PowerSync ni el modo sin conexión.
 
 ## Contexto
