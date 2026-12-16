@@ -1,5 +1,5 @@
-import { EstadoCita } from '@dental/core'
-import { ES_UUID, type Supabase } from './cliente'
+import { DatosPaciente, EstadoCita } from '@dental/core'
+import { ES_UUID, SIN_AGENDA, organizacionDelUsuario, type Supabase } from './cliente'
 
 export interface PacienteLista {
   id: string
@@ -87,4 +87,44 @@ export async function fichaDePaciente(
       reagendada: reagendadas.has(c.id),
     })),
   }
+}
+
+export type ResultadoPaciente = { ok: true; id: string } | { ok: false; error: string }
+
+const NO_SE_GUARDO_EL_PACIENTE =
+  'No pudimos guardar el paciente. Revisa tu conexión e inténtalo de nuevo.'
+
+/** Crea o edita la ficha básica de un paciente (el id lo genera el cliente, 0003). */
+export async function guardarPaciente(
+  supabase: Supabase,
+  datos: unknown,
+): Promise<ResultadoPaciente> {
+  const validacion = DatosPaciente.safeParse(datos)
+  if (!validacion.success) {
+    return { ok: false, error: validacion.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+  const p = validacion.data
+  const campos = { nombre: p.nombre, telefono: p.telefono, fecha_nacimiento: p.fechaNacimiento }
+
+  // Primero se intenta editar; si no existe, se crea.
+  const editado = await supabase.from('pacientes').update(campos).eq('id', p.id).select('id')
+  if (editado.error) {
+    console.error(`[pacientes:editar] código=${editado.error.code}: ${editado.error.message}`)
+    return { ok: false, error: NO_SE_GUARDO_EL_PACIENTE }
+  }
+
+  if (!editado.data?.length) {
+    const organizacion = await organizacionDelUsuario(supabase)
+    if (!organizacion) return { ok: false, error: SIN_AGENDA }
+
+    const { error } = await supabase
+      .from('pacientes')
+      .insert({ id: p.id, organization_id: organizacion, ...campos })
+    // Reintento de algo que ya se guardó: no es un error.
+    if (error && !(error.code === '23505' && error.message.includes('pacientes_pkey'))) {
+      console.error(`[pacientes:crear] código=${error.code}: ${error.message}`)
+      return { ok: false, error: NO_SE_GUARDO_EL_PACIENTE }
+    }
+  }
+  return { ok: true, id: p.id }
 }

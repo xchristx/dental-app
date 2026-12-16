@@ -14,7 +14,7 @@ import {
   type Fecha,
   type Horario,
 } from '@dental/core'
-import { ES_UUID, type Supabase } from './cliente'
+import { ES_UUID, SIN_AGENDA, organizacionDelUsuario, type Supabase } from './cliente'
 import {
   ERROR_GENERICO,
   NO_ENCONTRADA,
@@ -178,15 +178,8 @@ export async function pacientesParaAgendar(supabase: Supabase): Promise<Paciente
 
 export type ResultadoAgendar = { ok: true; fecha: Fecha } | { ok: false; error: string }
 
-export const SIN_AGENDA = 'Tu usuario no tiene acceso a ninguna agenda.'
 export const DATO_QUE_YA_NO_EXISTE =
   'Algún dato ya no existe. Recarga la página e inténtalo de nuevo.'
-
-/** La organización de la usuaria que entró. null si no tiene ninguna. */
-export async function organizacionDelUsuario(supabase: Supabase): Promise<string | null> {
-  const { data } = await supabase.rpc('org_ids_del_usuario')
-  return Array.isArray(data) && typeof data[0] === 'string' ? data[0] : null
-}
 
 /**
  * El id del tipo de la cita. Si escribió uno nuevo en «Otro…» (0035), se

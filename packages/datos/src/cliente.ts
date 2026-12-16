@@ -25,3 +25,11 @@ export async function profesionalDelUsuario(supabase: Supabase): Promise<string 
     .maybeSingle()
   return data?.profesional_id ?? null
 }
+
+export const SIN_AGENDA = 'Tu usuario no tiene acceso a ninguna agenda.'
+
+/** La organización de la usuaria que entró. null si no tiene ninguna. */
+export async function organizacionDelUsuario(supabase: Supabase): Promise<string | null> {
+  const { data } = await supabase.rpc('org_ids_del_usuario')
+  return Array.isArray(data) && typeof data[0] === 'string' ? data[0] : null
+}

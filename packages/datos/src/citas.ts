@@ -2,7 +2,11 @@ import {
   ESTADOS_QUE_OCUPAN,
   EstadoCita,
   ZONA_LA_PAZ,
+  esHoraValida,
+  fechaEnZona,
+  finSiSeAtiendeCompleta,
   formatearHora,
+  instanteLocal,
   motivoPorHora,
   puedeCambiarA,
   puedeEnviarRecordatorio,
@@ -172,6 +176,77 @@ export async function marcarRecordatorioEnviado(
     .eq('id', id)
   if (error) {
     console.error(`[recordatorio] código=${error.code}: ${error.message}`)
+    return { ok: false, error: ERROR_GENERICO }
+  }
+  return { ok: true }
+}
+
+/** Corrige la hora real de llegada ("HH:MM", hora local del día de la cita). */
+export async function corregirLlegada(
+  supabase: Supabase,
+  id: string,
+  hora: string,
+): Promise<ResultadoCita> {
+  if (!esHoraValida(hora)) return { ok: false, error: 'Elige una hora válida.' }
+  const cita = await leerCita(supabase, id)
+  if (!cita) return NO_ENCONTRADA
+  if (cita.estado !== 'atendida') return { ok: false, error: 'Primero marca que llegó.' }
+
+  const llegada = instanteLocal(fechaEnZona(new Date(cita.inicio), ZONA_LA_PAZ), hora, ZONA_LA_PAZ)
+  if (llegada > new Date()) {
+    return { ok: false, error: 'La hora de llegada no puede ser más tarde que ahora.' }
+  }
+  const { error } = await supabase
+    .from('citas')
+    .update({ llegada_at: llegada.toISOString() })
+    .eq('id', id)
+  if (error) {
+    console.error(`[llegada] código=${error.code}: ${error.message}`)
+    return { ok: false, error: ERROR_GENERICO }
+  }
+  return { ok: true }
+}
+
+/**
+ * Extiende una cita a la que el paciente llegó tarde, para que dure lo
+ * acordado desde que llegó (0013). El fin se calcula aquí, así que repetir el
+ * pedido no la alarga otra vez. Si pisa otra cita, Postgres lo impide.
+ */
+export async function extenderCita(supabase: Supabase, id: string): Promise<ResultadoCita> {
+  const cita = await leerCita(supabase, id)
+  if (!cita) return NO_ENCONTRADA
+  if (cita.estado !== 'atendida' || !cita.llegada_at) {
+    return { ok: false, error: 'Primero marca que llegó.' }
+  }
+
+  const inicio = new Date(cita.inicio)
+  const fin = new Date(cita.fin)
+  const finPrevisto = cita.fin_previsto ? new Date(cita.fin_previsto) : null
+  const finCompleto = finSiSeAtiendeCompleta({
+    inicio,
+    fin,
+    finPrevisto,
+    llegada: new Date(cita.llegada_at),
+  })
+  if (finCompleto <= fin) return { ok: true }
+
+  const { error } = await supabase
+    .from('citas')
+    .update({ fin: finCompleto.toISOString(), fin_previsto: (finPrevisto ?? fin).toISOString() })
+    .eq('id', id)
+  if (error) {
+    if (error.code === '23P01') {
+      const mensaje = await describirChoque(
+        supabase,
+        error.message,
+        { profesionalId: cita.profesional_id, lugarId: cita.lugar_id },
+        fin,
+        finCompleto,
+        cita.id,
+      )
+      return { ok: false, error: `No se puede extender: ${mensaje}` }
+    }
+    console.error(`[extender] código=${error.code}: ${error.message}`)
     return { ok: false, error: ERROR_GENERICO }
   }
   return { ok: true }
