@@ -6,6 +6,7 @@ import {
   horasSugeridas,
   huecosLibres,
   lugarSugerido,
+  textoDelAviso,
   tramosDelDia,
   type CitaOcupada,
   type Horario,
@@ -234,5 +235,43 @@ describe('avisosDeCita', () => {
       otroLugarId: CLINICA,
       minutosLibres: 10,
     })
+  })
+})
+
+describe('textoDelAviso', () => {
+  const contexto = {
+    lugar: (id: string) => (id === CLINICA ? 'la Clínica Sur' : 'el Consultorio'),
+    lugarId: CONSULTORIO,
+    margenTrasladoMin: 30,
+  }
+
+  it('una hora pasada se puede anotar igual, salvo al editar', () => {
+    expect(textoDelAviso({ tipo: 'en_el_pasado' }, contexto)).toContain('Puedes agendarla igual')
+    expect(textoDelAviso({ tipo: 'en_el_pasado' }, { ...contexto, editando: true })).toBe(
+      'Esa hora ya pasó.',
+    )
+  })
+
+  it('fuera de horario nombra el lugar de la cita', () => {
+    expect(textoDelAviso({ tipo: 'fuera_de_horario' }, contexto)).toBe(
+      'Está fuera del horario de atención en el Consultorio ese día.',
+    )
+  })
+
+  it('el traslado dice cuánto queda y el margen', () => {
+    expect(
+      textoDelAviso(
+        { tipo: 'traslado', posicion: 'antes', otroLugarId: CLINICA, minutosLibres: 10 },
+        contexto,
+      ),
+    ).toBe(
+      'Justo antes hay una cita en la Clínica Sur: quedan 10 min para el traslado (el margen es de 30 min).',
+    )
+    expect(
+      textoDelAviso(
+        { tipo: 'traslado', posicion: 'despues', otroLugarId: CLINICA, minutosLibres: 0 },
+        contexto,
+      ),
+    ).toContain('Justo después hay una cita en la Clínica Sur: no queda tiempo')
   })
 })

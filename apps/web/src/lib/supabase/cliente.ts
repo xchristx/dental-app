@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { configSupabase } from './config'
-import type { Database } from './tipos-db'
+import type { Database } from '@dental/datos'
 
 const { url, clavePublica } = configSupabase()
 
