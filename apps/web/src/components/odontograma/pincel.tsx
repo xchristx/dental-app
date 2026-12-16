@@ -1,4 +1,4 @@
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { ArrowCounterClockwiseIcon, PaintBrushIcon } from '@phosphor-icons/react'
 import { errorDeRegistro, fechaEnZona, textoRegistro, type Cara } from '@dental/core'
 import { claseCampo } from '@/components/historia/campos'
@@ -43,6 +43,10 @@ export function usePincel({
   const [ultimo, setUltimo] = useState<{ id: string; texto: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pendiente, iniciar] = useTransition()
+  // Los guardados pueden terminar en otro orden: «Deshacer» apunta a la
+  // última pieza que se tocó, no a la última que terminó de guardarse.
+  const toques = useRef(0)
+  const mostrado = useRef(0)
 
   const activos = codigos.filter((c) => c.activo)
   const codigo = codigos.find((c) => c.id === codigoId)
@@ -66,13 +70,17 @@ export function usePincel({
       return
     }
     setError(null)
+    const toque = ++toques.current
     iniciar(async () => {
       const r = await agregarRegistro(datos, organizacionId)
       if (!r.ok) {
         setError(r.error)
         return
       }
-      setUltimo({ id: datos.id, texto: `${textoRegistro(datos, codigo)} en la ${pieza}` })
+      if (toque > mostrado.current) {
+        mostrado.current = toque
+        setUltimo({ id: datos.id, texto: `${textoRegistro(datos, codigo)} en la ${pieza}` })
+      }
       setPiezaConCaras(null)
     })
   }
