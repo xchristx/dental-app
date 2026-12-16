@@ -1,5 +1,7 @@
+import { formatearHora } from '../fechas/fechas'
 import { ocupaAgenda, type EstadoCita } from './estados'
-import { calcularLlegada } from './llegada'
+import { calcularLlegada, formatearLlegada } from './llegada'
+import { enlaceWhatsApp, mensajeRetraso } from './recordatorio'
 
 /**
  * Qué pasa si un paciente llega tarde (0013): si se lo atiende el tiempo
@@ -85,4 +87,85 @@ export function impactoDeLlegada(
     finCompleto,
     minutosExtra: Math.round((finCompleto.getTime() - cita.fin.getTime()) / MINUTO),
   }
+}
+
+/** Lo que hace falta de las citas del día para escribir el aviso. */
+export interface CitaParaAviso extends CitaDelDia {
+  paciente: string | null
+  profesional: string
+  nota: string | null
+  telefono: string | null
+}
+
+/** El aviso de llegada tarde del detalle de la cita, ya escrito (0013). */
+export interface AvisoLlegadaTarde {
+  /** "Llegó 25 min tarde". */
+  llegada: string
+  /** "Si la atiendes completa, terminas a las 11:25." */
+  termina: string
+  /** A quién atrasa, o que no atrasa a nadie. */
+  siguiente: string
+  /** Si se puede extender sin atrasar a nadie: el texto del botón. */
+  extender: string | null
+  /** El paciente que se atrasa, para avisarle por WhatsApp (enlace null si no tiene celular). */
+  avisar: { nombre: string; enlace: string | null } | null
+}
+
+/**
+ * El aviso que se muestra cuando el paciente llegó tarde y atenderlo completo
+ * termina después de lo acordado. null si no hay nada que decidir: llegó a
+ * tiempo, ya se extendió o ya pasó la hora en que terminaría.
+ */
+export function avisoDeLlegadaTarde(
+  cita: CitaDelDia & { llegada: Date | null; finPrevisto: Date | null },
+  contexto: {
+    citas: CitaParaAviso[]
+    controlaSillon: (lugarId: string) => boolean
+    margenTrasladoMin: number
+    ahora: Date
+    zona: string
+  },
+): AvisoLlegadaTarde | null {
+  const impacto = impactoDeLlegada(cita, contexto)
+  if (impacto.tipo === 'sin_impacto' || !cita.llegada) return null
+  if (contexto.ahora >= impacto.finCompleto) return null
+
+  const termina = formatearHora(impacto.finCompleto, contexto.zona)
+  const aviso: AvisoLlegadaTarde = {
+    llegada: formatearLlegada(calcularLlegada(cita.inicio, cita.llegada)),
+    termina: `Si la atiendes completa, terminas a las ${termina}.`,
+    siguiente: 'Después no tienes otra cita que se atrase.',
+    extender: impacto.tipo === 'se_puede_extender' ? `Extender hasta las ${termina}` : null,
+    avisar: null,
+  }
+  if (impacto.tipo !== 'atrasa_siguiente') return aviso
+
+  const siguiente = contexto.citas.find((c) => c.id === impacto.siguienteId)
+  if (!siguiente) return aviso
+  const hora = formatearHora(siguiente.inicio, contexto.zona)
+  const minutos = `unos ${impacto.minutosRetraso} min tarde`
+  const traslado =
+    siguiente.profesionalId === cita.profesionalId && siguiente.lugarId !== cita.lugarId
+      ? ', contando el traslado'
+      : ''
+  if (!siguiente.paciente) {
+    aviso.siguiente = `Tu bloqueo «${siguiente.nota ?? 'Bloqueo'}» de las ${hora} empezaría ${minutos}${traslado}.`
+    return aviso
+  }
+  const conQuien =
+    siguiente.profesionalId !== cita.profesionalId ? ` con ${siguiente.profesional}` : ''
+  aviso.siguiente = `La cita de ${siguiente.paciente}${conQuien} a las ${hora} empezaría ${minutos}${traslado}.`
+  aviso.avisar = {
+    nombre: siguiente.paciente.trim().split(/\s+/)[0] ?? siguiente.paciente,
+    enlace: enlaceWhatsApp(
+      siguiente.telefono,
+      mensajeRetraso({
+        paciente: siguiente.paciente,
+        inicio: siguiente.inicio,
+        minutos: impacto.minutosRetraso,
+        zona: contexto.zona,
+      }),
+    ),
+  }
+  return aviso
 }
