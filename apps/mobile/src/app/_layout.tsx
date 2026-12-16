@@ -100,6 +100,22 @@ function Navegacion() {
             options={{ presentation: 'modal', title: 'Subir archivo' }}
           />
           <Stack.Screen name="archivos/[id]" options={{ title: 'Archivo' }} />
+          {/* Odontograma (0045): la pantalla y la pieza se apilan; los formularios, en modal. */}
+          <Stack.Screen name="odontograma" options={{ title: 'Odontograma' }} />
+          <Stack.Screen name="odontograma/pieza" options={{ title: 'Pieza' }} />
+          <Stack.Screen
+            name="odontograma/registro"
+            options={{ presentation: 'modal', title: 'Agregar' }}
+          />
+          <Stack.Screen name="odontograma/rx" options={{ presentation: 'modal', title: 'Rx' }} />
+          <Stack.Screen
+            name="odontograma/nota"
+            options={{ presentation: 'modal', title: 'Nota' }}
+          />
+          <Stack.Screen
+            name="odontograma/examen"
+            options={{ presentation: 'modal', title: 'Examen bucal' }}
+          />
         </Stack.Protected>
       </Stack>
     </>

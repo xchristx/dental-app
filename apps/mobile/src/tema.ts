@@ -20,6 +20,9 @@ export const colores = {
   peligroFondo: '#fdebec',
   aviso: '#956400',
   avisoFondo: '#fbf3db',
+  /** Odontograma (0020): rojo lo que hay que tratar, azul lo hecho o en buen estado. */
+  odontogramaRojo: '#c4261d',
+  odontogramaAzul: '#1d5fc4',
 } as const
 
 /** Fondo pálido y texto/borde de cada color de lugar. */

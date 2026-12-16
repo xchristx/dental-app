@@ -1,7 +1,7 @@
 # 0044: Anamnesis y derivaciones desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. La [0045](0045-odontograma-desde-la-app-android.md) lleva el odontograma a la app.
 - **Cambia:** el alcance de la [0043](0043-pagos-y-archivos-desde-la-app-android.md). La anamnesis (0018) y las derivaciones (0019) ya no son solo de la web.
 
 ## Contexto

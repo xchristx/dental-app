@@ -111,23 +111,28 @@ function Miniatura({ archivo: a, lado }: { archivo: Archivo; lado?: number }) {
   return <Image source={{ uri: a.url }} style={[estilos.imagen, medida]} resizeMode="cover" />
 }
 
+/** Las imágenes de una Rx del odontograma (0023) o el comprobante de un pago (0029). */
+type Ligado = { movimientoId: string; rxId?: never } | { rxId: string; movimientoId?: never }
+
 /**
- * El comprobante de un pago con QR o transferencia (0029): lo ya adjuntado y
- * los botones para sacarle una foto o elegirla de la galería. Se sube con la
- * fecha del pago, sin formulario.
+ * El comprobante de un pago con QR o transferencia (0029), o las imágenes de
+ * una Rx (0045): lo ya adjuntado y los botones para sacarle una foto o
+ * elegirla de la galería. Se sube con la fecha del pago o de la Rx, sin
+ * formulario.
  */
 export function ArchivosLigados({
   pacienteId,
-  movimientoId,
   fecha,
   nombre,
-}: {
+  ...ligado
+}: Ligado & {
   pacienteId: string
-  movimientoId: string
   fecha: string
-  /** "del recibo N.º 0006": completa los textos para el lector de pantalla. */
+  /** "del recibo N.º 0006" o "de la Rx del 03/03/2026": completa los textos para el lector de pantalla. */
   nombre: string
 }) {
+  const esRx = ligado.rxId !== undefined
+  const queEs = esRx ? 'la radiografía' : 'el comprobante'
   const archivos = useQuery(consultaArchivos(pacienteId))
   const [estado, setEstado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -135,7 +140,9 @@ export function ArchivosLigados({
   const datos = archivos.data
   if (!datos) return archivos.isError ? null : <Esqueleto alto={80} />
 
-  const propios = datos.archivos.filter((a) => a.movimientoId === movimientoId)
+  const propios = datos.archivos.filter((a) =>
+    esRx ? a.rxId === ligado.rxId : a.movimientoId === ligado.movimientoId,
+  )
 
   async function adjuntar(origen: Origen) {
     if (!datos) return
@@ -152,14 +159,15 @@ export function ArchivosLigados({
         {
           id: randomUUID(),
           pacienteId,
-          tipo: 'comprobante',
+          tipo: esRx ? 'radiografia' : 'comprobante',
           nota: null,
           fecha,
-          movimientoId,
+          rxId: ligado.rxId ?? null,
+          movimientoId: ligado.movimientoId ?? null,
         },
         datos.organizacionId,
       )
-      if (resultado.ok) setEstado('Listo: se adjuntó el comprobante.')
+      if (resultado.ok) setEstado(`Listo: se adjuntó ${queEs}.`)
       else {
         setEstado(null)
         setError(resultado.error)
@@ -174,7 +182,11 @@ export function ArchivosLigados({
   }
 
   if (!datos.permiteArchivos && propios.length === 0) {
-    return <Text style={estilos.secundario}>En la demo no se adjuntan comprobantes.</Text>
+    return (
+      <Text style={estilos.secundario}>
+        {esRx ? 'En la demo no se suben radiografías.' : 'En la demo no se adjuntan comprobantes.'}
+      </Text>
+    )
   }
 
   return (
@@ -185,7 +197,7 @@ export function ArchivosLigados({
             <Pressable
               key={a.id}
               accessibilityRole="button"
-              accessibilityLabel={`Ver el comprobante${propios.length > 1 ? ` ${i + 1}` : ''} ${nombre}`}
+              accessibilityLabel={`Ver ${esRx ? 'la imagen' : 'el comprobante'}${propios.length > 1 ? ` ${i + 1}` : ''} ${nombre}`}
               onPress={() => abrirVisor(a, pacienteId)}
               style={({ pressed }) => [estilos.ligado, pressed && { opacity: 0.8 }]}
             >
@@ -199,7 +211,7 @@ export function ArchivosLigados({
           <View style={{ flex: 1 }}>
             <Boton
               variante="secundario"
-              etiqueta={`Sacar una foto del comprobante ${nombre}`}
+              etiqueta={`Sacar una foto ${esRx ? 'de la radiografía' : 'del comprobante'} ${nombre}`}
               cargando={pendiente === 'camara'}
               deshabilitado={pendiente !== null}
               onPress={() => void adjuntar('camara')}
@@ -211,7 +223,7 @@ export function ArchivosLigados({
           <View style={{ flex: 1 }}>
             <Boton
               variante="secundario"
-              etiqueta={`Elegir el comprobante ${nombre} de la galería`}
+              etiqueta={`Elegir ${queEs} ${nombre} de la galería`}
               cargando={pendiente === 'galeria'}
               deshabilitado={pendiente !== null}
               onPress={() => void adjuntar('galeria')}

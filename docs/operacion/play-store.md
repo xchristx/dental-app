@@ -100,12 +100,11 @@ npx eas-cli@latest build -p android --profile demo
      • Si alguien llega tarde, te dice a quién atrasa y le avisas por WhatsApp.
      • Antes de atender ves sus alergias, y al terminar anotas qué se hizo.
      • Anamnesis con antecedentes, alergias y medicamentos, y quién te lo derivó o a quién lo derivaste.
+     • Odontograma con la tabla o el gráfico de cinco caras: marca hallazgos y tratamientos pieza por pieza, con el plan de tratamiento y los índices CPO-D y ceo-d.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
      • Tus pacientes con búsqueda, su celular y cómo suelen llegar. Agrega uno nuevo en un momento.
      • Presupuestos y pagos en cuotas, con el saldo siempre a la vista. El recibo en PDF se manda por WhatsApp.
      • Radiografías y fotos del paciente, desde la cámara o la galería.
-
-     El odontograma está en la versión web, con la misma cuenta.
 
      Esta versión es una demostración: toca «Entrar como demo» para probarla con pacientes inventados, que vuelven a empezar cada día.
      ```

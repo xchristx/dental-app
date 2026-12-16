@@ -1,4 +1,12 @@
 import {
+  agregarRegistro,
+  agregarRx,
+  anularRegistro,
+  anularRx,
+  editarNota,
+  guardarExamenBucal,
+  odontogramaDePaciente,
+  type ResultadoOdontograma,
   agendarCita,
   anularArchivo,
   anularPresupuesto,
@@ -105,6 +113,12 @@ export const consultaArchivos = (pacienteId: string) => ({
   staleTime: 30 * 60_000,
 })
 
+/** Catálogo, registros vigentes, Rx y examen bucal del paciente (0020). */
+export const consultaOdontograma = (pacienteId: string) => ({
+  queryKey: ['odontograma', pacienteId] as const,
+  queryFn: () => odontogramaDePaciente(supabase, pacienteId),
+})
+
 /** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
 export const consultaOpciones = () => ({
   queryKey: ['opciones'] as const,
@@ -132,7 +146,8 @@ async function refrescarSiSalio<
     | ResultadoPaciente
     | ResultadoHistoria
     | ResultadoPagos
-    | ResultadoArchivos,
+    | ResultadoArchivos
+    | ResultadoOdontograma,
 >(resultado: R) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
@@ -194,3 +209,19 @@ export const derivacionGuardada = (datos: unknown, organizacionId: string, esNue
 
 export const derivacionBorrada = (id: string) =>
   borrarDerivacion(supabase, id).then(refrescarSiSalio)
+
+export const registroAgregado = (datos: unknown, organizacionId: string) =>
+  agregarRegistro(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const registroAnulado = (id: string) => anularRegistro(supabase, id).then(refrescarSiSalio)
+
+export const notaCorregida = (id: string, nota: string, sinCodigo: boolean) =>
+  editarNota(supabase, id, nota, sinCodigo).then(refrescarSiSalio)
+
+export const rxAgregada = (datos: unknown, organizacionId: string) =>
+  agregarRx(supabase, datos, organizacionId).then(refrescarSiSalio)
+
+export const rxAnulada = (id: string) => anularRx(supabase, id).then(refrescarSiSalio)
+
+export const nuevoExamenBucal = (datos: unknown, organizacionId: string) =>
+  guardarExamenBucal(supabase, datos, organizacionId).then(refrescarSiSalio)

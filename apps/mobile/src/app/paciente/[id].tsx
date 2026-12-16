@@ -17,6 +17,7 @@ import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
 import { AvisoAlergias, SeccionAnamnesis, SeccionDerivaciones } from '@/componentes/historia'
+import { ResumenOdontograma } from '@/componentes/odontograma'
 import { SeccionPagos } from '@/componentes/pagos'
 import { BotonIcono } from '@/componentes/boton-icono'
 import { PencilSimpleIcon, PhoneIcon, WhatsappLogoIcon } from '@/componentes/iconos'
@@ -146,6 +147,7 @@ export default function Paciente() {
       ) : (
         <Esqueleto alto={160} />
       )}
+      <ResumenOdontograma pacienteId={p.id} />
       <SeccionPagos pacienteId={p.id} />
       <SeccionArchivos pacienteId={p.id} />
     </ScrollView>

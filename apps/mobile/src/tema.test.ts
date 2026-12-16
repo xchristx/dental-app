@@ -33,6 +33,8 @@ describe('tema de la app Android', () => {
     ['peligroFondo', 'destructive-bg'],
     ['aviso', 'warning'],
     ['avisoFondo', 'warning-bg'],
+    ['odontogramaRojo', 'odontograma-rojo'],
+    ['odontogramaAzul', 'odontograma-azul'],
   ] as const)('%s es --%s de la web', (token, css) => {
     expect(colores[token]).toBe(variable(css))
   })
