@@ -5,11 +5,12 @@ import {
   resumenAlergias,
   ZONA_LA_PAZ,
 } from '@dental/core'
-import type { Anamnesis, Derivacion, Evolucion } from '@dental/datos'
+import type { Anamnesis, CitaDelPaciente, Derivacion, Evolucion } from '@dental/datos'
 import { router } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
 import { Boton } from '@/componentes/boton'
 import { NotePencilIcon, PencilSimpleIcon, PlusIcon, WarningIcon } from '@/componentes/iconos'
+import { useSesion } from '@/lib/sesion'
 import { colores, fuentes, radios, tipografia } from '@/tema'
 
 /**
@@ -59,36 +60,13 @@ export function EvolucionDeLaCita({
   /** Sin argumento, escribe una nueva; con una evolución, la corrige. */
   onEscribir: (evolucion?: Evolucion) => void
 }) {
-  const ahora = new Date()
   return (
     <View style={{ gap: 8 }}>
       <Text accessibilityRole="header" style={estilos.titulo}>
         Evolución
       </Text>
       {evoluciones.length > 0 && (
-        <View style={estilos.lista}>
-          {evoluciones.map((e, i) => (
-            <View key={e.id} style={[estilos.entrada, i > 0 && estilos.separada]}>
-              <View style={estilos.cabecera}>
-                <Text style={[estilos.secundario, { flex: 1, fontVariant: ['tabular-nums'] }]}>
-                  {formatearFechaNumerica(e.fecha)}
-                  {e.profesional && ` · ${e.profesional}`}
-                </Text>
-                {evolucionEditable(e, usuarioId, ahora) && (
-                  <Boton
-                    variante="fantasma"
-                    etiqueta={`Corregir la evolución del ${formatearFechaNumerica(e.fecha)}`}
-                    onPress={() => onEscribir(e)}
-                    icono={(color) => <PencilSimpleIcon color={color} size={16} weight="bold" />}
-                  >
-                    Corregir
-                  </Boton>
-                )}
-              </View>
-              <Text style={tipografia.texto}>{e.texto}</Text>
-            </View>
-          ))}
-        </View>
+        <ListaEvoluciones evoluciones={evoluciones} usuarioId={usuarioId} onCorregir={onEscribir} />
       )}
       <Boton
         variante="secundario"
@@ -97,6 +75,115 @@ export function EvolucionDeLaCita({
       >
         {evoluciones.length > 0 ? 'Agregar otra' : 'Escribir qué se hizo'}
       </Boton>
+    </View>
+  )
+}
+
+/**
+ * Todo lo que se hizo, de lo más nuevo a lo más viejo (0018), en la ficha. Se
+ * escribe sin cita o ligada a una cita atendida, con su fecha (0046).
+ */
+export function SeccionEvolucion({
+  pacienteId,
+  evoluciones,
+  citas,
+}: {
+  pacienteId: string
+  evoluciones: Evolucion[]
+  /** Las citas del paciente: para abrir la de cada evolución. */
+  citas: CitaDelPaciente[]
+}) {
+  const { sesion } = useSesion()
+  const fechaDeCita = new Map(citas.map((c) => [c.id, fechaEnZona(c.inicio, ZONA_LA_PAZ)]))
+  const abrir = (evolucion?: Evolucion) =>
+    router.push({
+      pathname: '/evolucion',
+      params: { paciente: pacienteId, ...(evolucion ? { evolucion: evolucion.id } : {}) },
+    })
+  return (
+    <View style={estilos.grupo}>
+      <Text accessibilityRole="header" style={estilos.subtitulo}>
+        Evolución
+      </Text>
+      {evoluciones.length === 0 ? (
+        <Text style={estilos.secundario}>
+          Todavía no hay nada escrito. Anota aquí lo que se hizo en cada cita.
+        </Text>
+      ) : (
+        <ListaEvoluciones
+          evoluciones={evoluciones}
+          usuarioId={sesion?.user.id ?? null}
+          onCorregir={abrir}
+          onVerCita={(citaId) => {
+            const fecha = fechaDeCita.get(citaId)
+            if (fecha) router.push({ pathname: '/cita/[id]', params: { id: citaId, fecha } })
+          }}
+          tieneCita={(citaId) => fechaDeCita.has(citaId)}
+        />
+      )}
+      <Boton
+        variante="secundario"
+        onPress={() => abrir()}
+        icono={(color) => <PlusIcon color={color} size={20} weight="bold" />}
+      >
+        Agregar evolución
+      </Boton>
+    </View>
+  )
+}
+
+/** Entradas de la evolución. Las del mismo día y propias se pueden corregir. */
+function ListaEvoluciones({
+  evoluciones,
+  usuarioId,
+  onCorregir,
+  onVerCita,
+  tieneCita,
+}: {
+  evoluciones: Evolucion[]
+  usuarioId: string | null
+  onCorregir: (evolucion: Evolucion) => void
+  /** En la ficha: abre la cita de la entrada. */
+  onVerCita?: (citaId: string) => void
+  tieneCita?: (citaId: string) => boolean
+}) {
+  const ahora = new Date()
+  return (
+    <View style={estilos.lista}>
+      {evoluciones.map((e, i) => {
+        const fecha = formatearFechaNumerica(e.fecha)
+        const conCita = e.citaId !== null && onVerCita && tieneCita?.(e.citaId)
+        return (
+          <View key={e.id} style={[estilos.entrada, i > 0 && estilos.separada]}>
+            <View style={estilos.cabecera}>
+              <Text style={[estilos.secundario, { flex: 1, fontVariant: ['tabular-nums'] }]}>
+                {fecha}
+                {e.profesional && ` · ${e.profesional}`}
+              </Text>
+              {conCita && e.citaId && (
+                <Boton
+                  variante="fantasma"
+                  etiqueta={`Ver la cita del ${fecha}`}
+                  onPress={() => onVerCita(e.citaId ?? '')}
+                >
+                  Ver cita
+                </Boton>
+              )}
+              {evolucionEditable(e, usuarioId, ahora) && (
+                <Boton
+                  variante="fantasma"
+                  etiqueta={`Corregir la evolución del ${fecha}`}
+                  onPress={() => onCorregir(e)}
+                  icono={(color) => <PencilSimpleIcon color={color} size={16} weight="bold" />}
+                >
+                  Corregir
+                </Boton>
+              )}
+            </View>
+            <Text style={tipografia.texto}>{e.texto}</Text>
+          </View>
+        )
+      })}
     </View>
   )
 }

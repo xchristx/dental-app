@@ -1,7 +1,7 @@
 # 0045: Odontograma desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. La evolución sin cita llega a la app en la [0046](0046-evolucion-sin-cita-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0044](0044-anamnesis-y-derivaciones-desde-la-app-android.md). El odontograma (0020 a 0025) ya no es solo de la web.
 
 ## Contexto

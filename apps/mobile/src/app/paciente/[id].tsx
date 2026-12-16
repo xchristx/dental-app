@@ -16,7 +16,12 @@ import { SeccionArchivos } from '@/componentes/archivos'
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
-import { AvisoAlergias, SeccionAnamnesis, SeccionDerivaciones } from '@/componentes/historia'
+import {
+  AvisoAlergias,
+  SeccionAnamnesis,
+  SeccionDerivaciones,
+  SeccionEvolucion,
+} from '@/componentes/historia'
 import { ResumenOdontograma } from '@/componentes/odontograma'
 import { SeccionPagos } from '@/componentes/pagos'
 import { BotonIcono } from '@/componentes/boton-icono'
@@ -142,12 +147,17 @@ export default function Paciente() {
       ) : historia.data ? (
         <>
           <SeccionAnamnesis pacienteId={p.id} anamnesis={historia.data.anamnesis} />
+          <ResumenOdontograma pacienteId={p.id} />
+          <SeccionEvolucion
+            pacienteId={p.id}
+            evoluciones={historia.data.evoluciones}
+            citas={p.citas}
+          />
           <SeccionDerivaciones pacienteId={p.id} derivaciones={historia.data.derivaciones} />
         </>
       ) : (
         <Esqueleto alto={160} />
       )}
-      <ResumenOdontograma pacienteId={p.id} />
       <SeccionPagos pacienteId={p.id} />
       <SeccionArchivos pacienteId={p.id} />
     </ScrollView>

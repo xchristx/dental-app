@@ -8,7 +8,7 @@ import type { Odontograma } from '@dental/datos'
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native'
 import { Segmentado } from '@/componentes/opciones'
 import {
   Grafico,
