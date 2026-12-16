@@ -21,6 +21,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { Badge } from '@/componentes/bloque-cita'
 import { Boton } from '@/componentes/boton'
 import { GuardarCelular } from '@/componentes/guardar-celular'
+import { AvisoAlergias, EvolucionDeLaCita } from '@/componentes/historia'
 import { AvisoLlegadaTarde, CorregirLlegada } from '@/componentes/llegada'
 import {
   ArrowCounterClockwiseIcon,
@@ -37,9 +38,11 @@ import {
   cambiarEstado,
   consultaDia,
   consultaEnlaces,
+  consultaHistoria,
   consultaOpciones,
   recordatorioEnviado,
 } from '@/lib/consultas'
+import { useSesion } from '@/lib/sesion'
 import { badges, colores, lugares, MARGEN, radios, TOQUE_MINIMO, tipografia } from '@/tema'
 
 const DESHACER: Record<EstadoCita, string> = {
@@ -63,6 +66,10 @@ export default function DetalleCita() {
   const enlaces = useQuery(consultaEnlaces(fecha, dia.data))
   // Lugares y profesionales, para ver a quién atrasa una llegada tarde (0013).
   const opciones = useQuery(consultaOpciones())
+  // Alergias y evolución del paciente (0018): la misma consulta que usa la ficha.
+  const pacienteId = cita?.pacienteId ?? null
+  const historia = useQuery({ ...consultaHistoria(pacienteId ?? ''), enabled: pacienteId !== null })
+  const { sesion } = useSesion()
   const [error, setError] = useState<string | null>(null)
   const [pendiente, setPendiente] = useState<string | null>(null)
   const [confirmarCancelacion, setConfirmarCancelacion] = useState(false)
@@ -192,6 +199,9 @@ export default function DetalleCita() {
         {!esBloqueo && cita.nota && <Text style={tipografia.texto}>{cita.nota}</Text>}
       </View>
 
+      {/* Lo primero que hay que saber antes de atender. */}
+      {historia.data && <AvisoAlergias anamnesis={historia.data.anamnesis} />}
+
       {(enlacesCita?.desde || enlacesCita?.hacia) && (
         <View style={estilos.grupo}>
           {enlacesCita.desde && <EnlaceCita texto="Reagendada desde" destino={enlacesCita.desde} />}
@@ -263,6 +273,24 @@ export default function DetalleCita() {
           botonEditar || (!yaNoOcupa && botonReagendar)
         )}
       </View>
+
+      {cita.estado === 'atendida' && cita.pacienteId && historia.data && (
+        <EvolucionDeLaCita
+          evoluciones={historia.data.evoluciones.filter((e) => e.citaId === cita.id)}
+          usuarioId={sesion?.user.id ?? null}
+          onEscribir={(evolucion) =>
+            router.push({
+              pathname: '/evolucion',
+              params: {
+                paciente: cita.pacienteId ?? '',
+                cita: cita.id,
+                dia: fecha,
+                ...(evolucion && { evolucion: evolucion.id }),
+              },
+            })
+          }
+        />
+      )}
 
       {puedeRecordar && (
         <View style={estilos.grupo}>

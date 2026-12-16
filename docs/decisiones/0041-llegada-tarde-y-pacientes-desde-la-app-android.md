@@ -1,7 +1,7 @@
 # 0041: Llegada tarde y pacientes desde la app Android
 
 - **Fecha:** 2026-12-15
-- **Estado:** aceptada
+- **Estado:** aceptada. La evolución y las alergias se suman en la [0042](0042-evolucion-desde-la-app-android.md).
 - **Cambia:** el alcance de la [0040](0040-reagendar-y-editar-desde-la-app-android.md). La llegada tarde (0013) y crear o editar un paciente ya no son solo de la web.
 
 ## Contexto

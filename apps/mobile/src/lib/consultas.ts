@@ -1,5 +1,6 @@
 import {
   agendarCita,
+  borrarEvolucion,
   cambiarEstadoCita,
   citasDelDia,
   corregirLlegada,
@@ -7,8 +8,10 @@ import {
   enlacesDeLaSemana,
   extenderCita,
   fichaDePaciente,
+  guardarEvolucion,
   guardarPaciente,
   guardarTelefono,
+  historiaDePaciente,
   listaDePacientes,
   marcarRecordatorioEnviado,
   ocupacionDelDia,
@@ -16,6 +19,7 @@ import {
   reagendarCita,
   type CitaAgenda,
   type ResultadoAgendar,
+  type ResultadoHistoria,
   type ResultadoPaciente,
   type ResultadoReagendar,
   type ResultadoCita,
@@ -66,6 +70,12 @@ export const consultaEnlaces = (fecha: Fecha, citas: CitaAgenda[] | undefined) =
   enabled: citas !== undefined,
 })
 
+/** Anamnesis vigente y evolución del paciente (0018): alergias y qué se hizo en la cita. */
+export const consultaHistoria = (pacienteId: string) => ({
+  queryKey: ['historia', pacienteId] as const,
+  queryFn: () => historiaDePaciente(supabase, pacienteId),
+})
+
 /** Profesionales, lugares, tipos y horarios: cambian poco (se editan desde la web). */
 export const consultaOpciones = () => ({
   queryKey: ['opciones'] as const,
@@ -86,7 +96,8 @@ export const consultaOcupacion = (fecha: Fecha) => ({
 
 /** Después de un cambio, todo lo que se ve se vuelve a pedir. */
 async function refrescarSiSalio<
-  R extends ResultadoCita | ResultadoAgendar | ResultadoReagendar | ResultadoPaciente,
+  R extends
+    ResultadoCita | ResultadoAgendar | ResultadoReagendar | ResultadoPaciente | ResultadoHistoria,
 >(resultado: R) {
   if (resultado.ok) await queryClient.invalidateQueries()
   return resultado
@@ -114,3 +125,8 @@ export const extender = (id: string) => extenderCita(supabase, id).then(refresca
 
 export const guardarFicha = (datos: unknown) =>
   guardarPaciente(supabase, datos).then(refrescarSiSalio)
+
+export const escribirEvolucion = (datos: unknown, organizacionId: string, esNueva: boolean) =>
+  guardarEvolucion(supabase, datos, organizacionId, esNueva).then(refrescarSiSalio)
+
+export const evolucionBorrada = (id: string) => borrarEvolucion(supabase, id).then(refrescarSiSalio)

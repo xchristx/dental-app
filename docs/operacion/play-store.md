@@ -96,6 +96,7 @@ npx eas-cli@latest build -p android --profile demo
      • Reagenda una cita cuando el paciente pide otro día o no vino, o corrige una hora mal escrita.
      • «Llegó», «Confirmó» o «No asistió» en un toque, con la hora real de llegada.
      • Si alguien llega tarde, te dice a quién atrasa y le avisas por WhatsApp.
+     • Antes de atender ves sus alergias, y al terminar anotas qué se hizo.
      • Recordatorios por WhatsApp con el mensaje ya escrito.
      • Tus pacientes con búsqueda, su celular y cómo suelen llegar. Agrega uno nuevo en un momento.
 

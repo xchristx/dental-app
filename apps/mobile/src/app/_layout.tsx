@@ -74,6 +74,10 @@ function Navegacion() {
             name="editar-paciente"
             options={{ presentation: 'modal', title: 'Nuevo paciente' }}
           />
+          <Stack.Screen
+            name="evolucion"
+            options={{ presentation: 'modal', title: 'Qué se hizo' }}
+          />
         </Stack.Protected>
       </Stack>
     </>
