@@ -1,7 +1,8 @@
 import type { ExpoConfig } from 'expo/config'
 
-// App Android de Sifel (decisión 0037). La primera versión se conecta a la
-// demo; las variables EXPO_PUBLIC_* las pone EAS según el perfil (eas.json).
+// App Android de Sifel (decisiones 0037 y 0049): la demo y la cuenta del
+// consultorio en la misma app. Las variables EXPO_PUBLIC_* las pone EAS según
+// el perfil (eas.json).
 const config: ExpoConfig = {
   name: 'Sifel',
   slug: 'sifel',
@@ -47,6 +48,9 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: true },
+  // El proyecto de expo.dev donde EAS compila (play-store.md, paso 1).
+  owner: 'xchrist',
+  extra: { eas: { projectId: '55f74c2e-8988-4590-9cde-47699de45d09' } },
 }
 
 export default config
