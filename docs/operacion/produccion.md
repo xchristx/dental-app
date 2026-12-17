@@ -68,7 +68,7 @@ Cada uno (el autor y la dentista) tiene su par de claves de [age](https://age-en
    - Deja apagado **Allow anonymous sign-ins**.
 3. En **Authentication → URL Configuration**:
    - **Site URL:** `https://sifel.netlify.app`
-   - **Redirect URLs:** `https://sifel.netlify.app/**`
+   - **Redirect URLs:** `https://sifel.netlify.app/**` y `sifel://auth/callback`. La segunda es la vuelta de Google a la app Android (0049).
 4. En **Storage → S3 Configuration**, crea una **access key**. Se muestra una sola vez: guarda el *Access key ID* y el *Secret access key* para el paso 5.
 
 ## 3. Google: el cliente OAuth

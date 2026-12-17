@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { finSiSeAtiendeCompleta, impactoDeLlegada, type CitaDelDia } from './llegada-tarde'
+import {
+  avisoDeLlegadaTarde,
+  finSiSeAtiendeCompleta,
+  impactoDeLlegada,
+  type CitaDelDia,
+} from './llegada-tarde'
 
 // Martes 24 en La Paz (UTC-4): "10:00" es 14:00 UTC.
 const hora = (hhmm: string) => {
@@ -112,5 +117,74 @@ describe('impactoDeLlegada', () => {
 
   it('si no se marcó la llegada, no hay nada que calcular', () => {
     expect(impactoDeLlegada(atendida(null), contexto([])).tipo).toBe('sin_impacto')
+  })
+})
+
+describe('avisoDeLlegadaTarde', () => {
+  const datos = (
+    c: CitaDelDia,
+    extra: { paciente?: string | null; telefono?: string | null; nota?: string } = {},
+  ) => ({
+    ...c,
+    paciente: extra.paciente === undefined ? 'Jorge Rojas' : extra.paciente,
+    profesional: c.profesionalId === LAURA ? 'Dra. Laura Méndez' : 'Dra. Rocío Vargas',
+    nota: extra.nota ?? null,
+    telefono: extra.telefono === undefined ? '71234567' : extra.telefono,
+  })
+  const ctx = (citas: ReturnType<typeof datos>[], ahora = hora('10:30')) => ({
+    ...contexto(citas),
+    citas,
+    ahora,
+    zona: 'America/La_Paz',
+  })
+
+  it('si no atrasa a nadie, ofrece extender', () => {
+    expect(avisoDeLlegadaTarde(atendida('10:25'), ctx([]))).toEqual({
+      llegada: 'Llegó 25 min tarde',
+      termina: 'Si la atiendes completa, terminas a las 11:25.',
+      siguiente: 'Después no tienes otra cita que se atrase.',
+      extender: 'Extender hasta las 11:25',
+      avisar: null,
+    })
+  })
+
+  it('si atrasa la siguiente, dice cuánto y prepara el aviso por WhatsApp', () => {
+    const jorge = datos(cita('jorge', '11:15', '11:45'))
+    const aviso = avisoDeLlegadaTarde(atendida('10:25'), ctx([jorge]))
+    expect(aviso?.siguiente).toBe('La cita de Jorge Rojas a las 11:15 empezaría unos 10 min tarde.')
+    expect(aviso?.extender).toBeNull()
+    expect(aviso?.avisar?.nombre).toBe('Jorge')
+    expect(aviso?.avisar?.enlace).toContain('https://wa.me/59171234567?text=')
+  })
+
+  it('nombra a la otra profesional y el traslado', () => {
+    const deRocio = datos(cita('rocio', '11:00', '12:00', { profesionalId: ROCIO }))
+    expect(avisoDeLlegadaTarde(atendida('10:25'), ctx([deRocio]))?.siguiente).toBe(
+      'La cita de Jorge Rojas con Dra. Rocío Vargas a las 11:00 empezaría unos 25 min tarde.',
+    )
+    const enLaClinica = datos(cita('jorge', '11:30', '12:00', { lugarId: CLINICA }))
+    expect(avisoDeLlegadaTarde(atendida('10:25'), ctx([enLaClinica]))?.siguiente).toBe(
+      'La cita de Jorge Rojas a las 11:30 empezaría unos 25 min tarde, contando el traslado.',
+    )
+  })
+
+  it('un bloqueo se nombra por su motivo, sin aviso por WhatsApp', () => {
+    const bloqueo = datos(cita('almuerzo', '11:00', '12:00'), { paciente: null, nota: 'Almuerzo' })
+    const aviso = avisoDeLlegadaTarde(atendida('10:25'), ctx([bloqueo]))
+    expect(aviso?.siguiente).toBe('Tu bloqueo «Almuerzo» de las 11:00 empezaría unos 25 min tarde.')
+    expect(aviso?.avisar).toBeNull()
+  })
+
+  it('sin celular, no hay enlace para avisarle', () => {
+    const jorge = datos(cita('jorge', '11:15', '11:45'), { telefono: null })
+    expect(avisoDeLlegadaTarde(atendida('10:25'), ctx([jorge]))?.avisar).toEqual({
+      nombre: 'Jorge',
+      enlace: null,
+    })
+  })
+
+  it('pasada la hora en que terminaría, ya no avisa', () => {
+    expect(avisoDeLlegadaTarde(atendida('10:25'), ctx([], hora('11:25')))).toBeNull()
+    expect(avisoDeLlegadaTarde(atendida('10:02'), ctx([]))).toBeNull()
   })
 })

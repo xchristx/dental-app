@@ -14,12 +14,11 @@ import {
   WhatsappLogoIcon,
 } from '@phosphor-icons/react'
 import {
+  avisoDeLlegadaTarde,
   calcularLlegada,
   enlaceWhatsApp,
   estadoAlReagendar,
   estadosSiguientes,
-  impactoDeLlegada,
-  mensajeRetraso,
   nombreConEspecialidad,
   fechaEnZona,
   formatearDiaLargo,
@@ -639,49 +638,15 @@ function AvisoLlegadaTarde({
   onExtender: () => void
 }) {
   const [descartado, setDescartado] = useState(false)
-  const impacto = impactoDeLlegada(cita, {
+  const aviso = avisoDeLlegadaTarde(cita, {
     citas: citasDelDia,
     controlaSillon: (id) => opciones.lugares.find((l) => l.id === id)?.controlaSillon ?? false,
     margenTrasladoMin:
       opciones.profesionales.find((p) => p.id === cita.profesionalId)?.margenTrasladoMin ?? 30,
+    ahora,
+    zona: ZONA,
   })
-  // Pasada la hora en que terminaría, ya no hay nada que decidir.
-  if (descartado || impacto.tipo === 'sin_impacto' || !cita.llegada) return null
-  if (ahora >= impacto.finCompleto) return null
-
-  const termina = formatearHora(impacto.finCompleto, ZONA)
-  const siguiente =
-    impacto.tipo === 'atrasa_siguiente'
-      ? citasDelDia.find((c) => c.id === impacto.siguienteId)
-      : undefined
-
-  let textoSiguiente = 'Después no tienes otra cita que se atrase.'
-  let enlace: string | null = null
-  if (impacto.tipo === 'atrasa_siguiente' && siguiente) {
-    const hora = formatearHora(siguiente.inicio, ZONA)
-    const minutos = `unos ${impacto.minutosRetraso} min tarde`
-    const traslado =
-      siguiente.profesionalId === cita.profesionalId && siguiente.lugarId !== cita.lugarId
-        ? ', contando el traslado'
-        : ''
-    if (!siguiente.paciente) {
-      textoSiguiente = `Tu bloqueo «${siguiente.nota ?? 'Bloqueo'}» de las ${hora} empezaría ${minutos}${traslado}.`
-    } else {
-      const conQuien =
-        siguiente.profesionalId !== cita.profesionalId ? ` con ${siguiente.profesional}` : ''
-      textoSiguiente = `La cita de ${siguiente.paciente}${conQuien} a las ${hora} empezaría ${minutos}${traslado}.`
-      enlace = enlaceWhatsApp(
-        siguiente.telefono,
-        mensajeRetraso({
-          paciente: siguiente.paciente,
-          inicio: siguiente.inicio,
-          minutos: impacto.minutosRetraso,
-          zona: ZONA,
-        }),
-      )
-    }
-  }
-  const primerNombre = siguiente?.paciente?.split(' ')[0]
+  if (descartado || !aviso) return null
 
   return (
     <section
@@ -691,27 +656,25 @@ function AvisoLlegadaTarde({
       <div className="flex gap-2">
         <WarningIcon weight="bold" className="mt-0.5 size-4 shrink-0" />
         <div className="flex flex-col gap-1">
-          <p className="font-medium">
-            {formatearLlegada(calcularLlegada(cita.inicio, cita.llegada))}.
-          </p>
-          <p>Si la atiendes completa, terminas a las {termina}.</p>
-          <p>{textoSiguiente}</p>
-          {siguiente?.paciente && !enlace && (
-            <p>{primerNombre} no tiene celular guardado para avisarle.</p>
+          <p className="font-medium">{aviso.llegada}.</p>
+          <p>{aviso.termina}</p>
+          <p>{aviso.siguiente}</p>
+          {aviso.avisar && !aviso.avisar.enlace && (
+            <p>{aviso.avisar.nombre} no tiene celular guardado para avisarle.</p>
           )}
         </div>
       </div>
       <div className="flex flex-col gap-2">
-        {impacto.tipo === 'se_puede_extender' && (
+        {aviso.extender && (
           <Button variant="outline" disabled={pendiente} onClick={onExtender}>
-            Extender hasta las {termina}
+            {aviso.extender}
           </Button>
         )}
-        {enlace && (
+        {aviso.avisar?.enlace && (
           <Button asChild variant="outline">
-            <a href={enlace} target="_blank" rel="noopener noreferrer">
+            <a href={aviso.avisar.enlace} target="_blank" rel="noopener noreferrer">
               <WhatsappLogoIcon weight="bold" />
-              Avisar a {primerNombre}
+              Avisar a {aviso.avisar.nombre}
             </a>
           </Button>
         )}
